@@ -7459,13 +7459,15 @@ body:not(.logado) #appScreen{display:none!important}
 <div class="page" id="page-metas">
   <div class="ph">
     <div><h1 class="pt">Metas &amp; <span>KPIs</span></h1><div class="ps" id="metas-subtitulo">Performance da sua loja</div></div>
-    <button class="btn-p" onclick="exportarPDFRelatorio()" style="font-size:12px;padding:8px 16px;background:rgba(220,53,69,.15);border-color:rgba(220,53,69,.4);color:#ff6b7a">📄 PDF</button>
+    <button class="btn-p" id="metas-pdf" onclick="exportarPDFRelatorio()" style="font-size:12px;padding:8px 16px;background:rgba(220,53,69,.15);border-color:rgba(220,53,69,.4);color:#ff6b7a">📄 PDF</button>
   </div>
   <div class="tabs">
     <button class="tab active" onclick="tabM('dia',this)">Hoje</button>
     <button class="tab" onclick="tabM('semana',this)">Semana</button>
     <button class="tab" onclick="tabM('mes',this)">Mês</button>
+    <button class="tab" id="tab-metas-vendedora" onclick="tabM('vendedora',this)">Vendedora</button>
   </div>
+  <div id="metas-visao-loja">
   <div id="alerta-metas" style="margin-bottom:14px"></div>
 
   <!-- KPIs da loja (todos veem — cada perfil vê os dados da SUA loja) -->
@@ -7499,6 +7501,14 @@ body:not(.logado) #appScreen{display:none!important}
       <div id="metas-todas-lojas">--</div>
     </div>
   </div>
+  </div>
+  <section class="sc" id="metas-visao-vendedora" aria-label="Metas individuais da vendedora" hidden>
+    <div class="ig" style="max-width:360px;margin-bottom:16px">
+      <label for="metas-vendedora-sel">Vendedora</label>
+      <select id="metas-vendedora-sel" onchange="renderMetasVendedora()"></select>
+    </div>
+    <div id="metas-vendedora-resultado" aria-live="polite"></div>
+  </section>
 </div>
 
 <!-- VENDEDOR(ES) -->
@@ -10578,7 +10588,7 @@ service cloud.firestore {
 // Por isso o que vale é a lista de CAPACIDADES: cada proteção registra a si
 // mesma. Rode avatimVerificar() no console e veja o que está de fato ativo
 // naquele navegador, sem depender de eu manter uma data em dia.
-window.AVATIM_BUILD = '2026-11-30a';
+window.AVATIM_BUILD = '2026-12-01a';
 /**
  * [R135] Corpo de uma função SEM os comentários.
  *
@@ -34998,11 +35008,11 @@ window._b029AlvoHistorico = function(vendId, dataRef){
 
 // Meta diária progressiva POR VENDEDORA — busca metaMes internamente
 // (evita problema de passar metaMes=0 quando v.metaMes está definido no D)
-function metaDiaProgressivaVend(vendId, dataRef){
+function metaDiaProgressivaVend(vendId, dataRef, metasMes){
   if(dataRef && dataRef<hoje()) return window._b029AlvoHistorico(vendId,dataRef)?.valor ?? null;
   const v = D.vendedoras.find(vv=>vv.id===vendId);
   if(!v) return 0;
-  const metaMes = Number(v.metaMes)||0;
+  const metaMes = Number(metasMes ? metasMes.mes : v.metaMes)||0;
   if(!metaMes) return 0;
   dataRef = dataRef || hoje();
   const lid = v.loja || '';
@@ -35020,15 +35030,15 @@ function metaDiaProgressivaVend(vendId, dataRef){
   const DUv = lid && typeof diasAbertosNoMes==='function' ? diasAbertosNoMes(lid) : 26;
   const diaBaseV = DUv>0 ? metaMes/DUv : 0;
   // [R171] batida a meta, o alvo do dia é a super meta
-  const a = window._alvoProgressivo(metaMes, v.superMetaMes, acumulado, diasRest, DUv);
+  const a = window._alvoProgressivo(metaMes, metasMes ? metasMes.superMes : v.superMetaMes, acumulado, diasRest, DUv);
   return a ? a.valor : parseFloat(diaBaseV.toFixed(2));
 }
 
 /** [R171] O alvo do dia da vendedora é a meta ou já a super meta? */
-window.alvoDiaVend = function(vendId, dataRef){
+window.alvoDiaVend = function(vendId, dataRef, metasMes){
   if(dataRef && dataRef<hoje()) return window._b029AlvoHistorico(vendId,dataRef)?.alvo ?? null;
   const v = D.vendedoras.find(vv=>vv.id===vendId);
-  const metaMes = Number(v?.metaMes)||0;
+  const metaMes = Number(metasMes ? metasMes.mes : v?.metaMes)||0;
   if(!v || !metaMes) return 'meta';
   dataRef = dataRef || hoje();
   const lid = v.loja || '';
@@ -35037,7 +35047,7 @@ window.alvoDiaVend = function(vendId, dataRef){
   _s074RegistrosVendVisiveis(vendId,dataRef.slice(0,7)+'-01',dataRef).forEach(([dt,vd])=>{
     if(dt < dataRef) acum += Number(vd.val||0);
   });
-  const a = window._alvoProgressivo(metaMes, v.superMetaMes, acum, diasRest, 1);
+  const a = window._alvoProgressivo(metaMes, metasMes ? metasMes.superMes : v.superMetaMes, acum, diasRest, 1);
   return a ? a.alvo : 'meta';
 };
 
@@ -37417,6 +37427,13 @@ function _painelRatearClientes(total, pesos){
   return resultado;
 }
 
+function _painelClientesPorTicket(meta, ticket){
+  const metaCentavos=Math.round(meta*100), ticketCentavos=Math.round(ticket*100);
+  return Number.isSafeInteger(metaCentavos) && metaCentavos>0
+    && Number.isSafeInteger(ticketCentavos) && ticketCentavos>0
+    ? Math.ceil(metaCentavos/ticketCentavos) : null;
+}
+
 function _painelRitmoClientes(meta, realizado, dias){
   return meta!==null && dias>0
     ? Math.ceil(Math.max(0,meta-(realizado??0))/dias) : null;
@@ -37534,14 +37551,15 @@ function _painelLojaAberta(lid,data){
   return LOJAS_7DIAS.includes(lid) || new Date(data+'T12:00:00').getDay()!==0;
 }
 
-function _painelLeitorRealizado(lid, diaHistorico){
+function _painelLeitorRealizado(lid, diaHistorico, vigente=()=>true){
   const leituras=new Map();
   const ler=(inicio,fim,v)=>{
     const chave=JSON.stringify([inicio,fim,v?.id]);
     if(!leituras.has(chave)){
-      leituras.set(chave,Promise.resolve().then(()=>window._crmPeriodo(lid,inicio,fim,v?{id:v.id}:null))
+      leituras.set(chave,Promise.resolve().then(()=>vigente()
+        ? window._crmPeriodo(lid,inicio,fim,v?{id:v.id}:null) : null)
         .then(async r=>{
-          if(r?.obsoleto) return null;
+          if(!vigente() || r?.obsoleto) return null;
           if(r?.estado!=='sem-planilha') return r;
           if(inicio===fim){
             const dia=diaHistorico(inicio,v);
@@ -37551,7 +37569,8 @@ function _painelLeitorRealizado(lid, diaHistorico){
           const partes=await Promise.all([ler(inicio,datasFim.anterior,v),ler(fim,fim,v)]);
           if(partes.some(p=>!p)) return null;
           const agregado=_painelSomarRealizado(partes.filter(p=>!p.ausente));
-          return {...agregado,parcial:partes.some(p=>p.parcial||(p.ausente&&!p.fechado))};
+          return {...agregado,historico:partes.some(p=>p.historico),
+            parcial:partes.some(p=>p.parcial||(p.ausente&&!p.fechado))};
         }).catch(()=>null));
     }
     return leituras.get(chave);
@@ -37559,23 +37578,40 @@ function _painelLeitorRealizado(lid, diaHistorico){
   return ler;
 }
 
-async function _painelAtualizarClientes(lid, data, meta, metaFat, montagens, aberta){
-  const mesRef=data.slice(0,7), datas=_painelDatasClientes(data);
-  const capturado=window._s012Capturar?.();
-  const loja=montagens[0];
-  const equipe=montagens.slice(1).sort((a,b)=>a.v.id<b.v.id?-1:a.v.id>b.v.id?1:0);
+function _painelLeitorComHistorico(lid,inicio,fim,vigente){
+  let diaHistorico;
+  return _painelLeitorRealizado(lid,(dia,v)=>{
+    diaHistorico??=_painelLerDiaHistorico(lid,inicio,fim);
+    return diaHistorico(dia,v);
+  },vigente);
+}
+
+function _painelClientesApurados(real){
+  return real?.parcial ? null : (real?.atend??null);
+}
+
+function _painelRateioDiaClientes(lid,data,meta,equipe,anteriorLoja,anteriores,aberta){
+  const mesRef=data.slice(0,7);
   const diasLoja=diasAbertosNoMes(lid,mesRef), diasRestantes=diasAbertosRestantes(lid);
   const ativos=new Set(vendsAtivas(lid).map(v=>v.id));
-  const dias=equipe.map(({v})=>ativos.has(v.id)?diasTrabVend(v.id,mesRef):0);
+  const dias=equipe.map(v=>ativos.has(v.id)?diasTrabVend(v.id,mesRef):0);
   // Os cadastros existentes guardam totais mensais, então o saldo de dias é proporcional.
   const diasEquipe=dias.map(n=>n*diasRestantes/diasLoja);
   const metas=_painelRatearClientes(meta,dias);
+  const alvoLoja=aberta ? _painelRitmoClientes(meta,anteriorLoja,anteriorLoja===null?diasLoja:diasRestantes) : null;
+  let pesos=anteriores.map((real,i)=>diasEquipe[i]>0
+    ? dias[i]*Math.max(0,metas[i]-(_painelClientesApurados(real)??0))/diasEquipe[i] : 0);
+  if(!pesos.some(p=>p>0)) pesos=diasEquipe;
+  return {alvoLoja,alvos:_painelRatearClientes(alvoLoja,pesos),metas,diasEquipe,diasRestantes};
+}
+
+async function _painelAtualizarClientes(lid, data, meta, metaFat, montagens, aberta){
+  const datas=_painelDatasClientes(data);
+  const capturado=window._s012Capturar?.();
+  const loja=montagens[0];
+  const equipe=montagens.slice(1).sort((a,b)=>a.v.id<b.v.id?-1:a.v.id>b.v.id?1:0);
   const inicioHistorico=datas.inicio<datas.semana ? datas.inicio : datas.semana;
-  let diaHistorico;
-  const ler=_painelLeitorRealizado(lid,(dia,v)=>{
-    diaHistorico??=_painelLerDiaHistorico(lid,inicioHistorico,data);
-    return diaHistorico(dia,v);
-  });
+  const ler=_painelLeitorComHistorico(lid,inicioHistorico,data);
   const resultados=await Promise.all([loja,...equipe].map(async ({v})=>{
     if(v && !v.nome) return {};
     const [dia,semana,mes,anterior]=await Promise.all([
@@ -37586,17 +37622,13 @@ async function _painelAtualizarClientes(lid, data, meta, metaFat, montagens, abe
   }));
   if(!loja.el.isConnected || (capturado && !window._s012ContextoValido?.(capturado))) return;
   const [realLoja,...individuais]=resultados;
-  const clientesApurados=real=>real?.parcial ? null : (real?.atend??null);
-  const ritmo=(mensal,real,diasEstimados)=>clientesApurados(real)===null ? null
+  const ritmo=(mensal,real,diasEstimados)=>_painelClientesApurados(real)===null ? null
     : _painelRitmoClientes(mensal,real.atend,diasEstimados);
   const tm=(metaFat,metaCli,mes)=>mes?.parcial ? null : _painelTmNecessario(metaFat,metaCli,mes);
-  const anteriorLoja=clientesApurados(realLoja.anterior);
-  const alvoLoja=aberta ? _painelRitmoClientes(meta,anteriorLoja,anteriorLoja===null?diasLoja:diasRestantes) : null;
-  let pesos=individuais.map((r,i)=>diasEquipe[i]>0
-    ? dias[i]*Math.max(0,metas[i]-(clientesApurados(r.anterior)??0))/diasEquipe[i] : 0);
-  if(!pesos.some(p=>p>0)) pesos=diasEquipe;
-  const alvos=_painelRatearClientes(alvoLoja,pesos);
-  const clientesDia=clientesApurados(realLoja.dia);
+  const {alvoLoja,alvos,metas,diasEquipe,diasRestantes}=_painelRateioDiaClientes(
+    lid,data,meta,equipe.map(m=>m.v),_painelClientesApurados(realLoja.anterior),
+    individuais.map(r=>r.anterior),aberta);
+  const clientesDia=_painelClientesApurados(realLoja.dia);
   const faltam=alvoLoja!==null && clientesDia!==null ? Math.max(0,alvoLoja-clientesDia) : null;
   const tmMensal=tm(metaFat,meta,realLoja.mes);
   loja.el.innerHTML=_painelComparativoLoja(realLoja,loja.metaFinanceira,alvoLoja,aberta,
@@ -37762,9 +37794,7 @@ function renderPainelDia(){
           const metaDiaTexto = metaEmSuper ? 'Meta do mês atingida' : Number.isFinite(meta) && meta>0 ? fmt(meta) : '—';
           const superDia = metaEmSuper ? meta : superMeta;
           const superDiaTexto = Number.isFinite(superDia) && superDia>0 ? fmt(superDia) : '—';
-          const metaCentavos = Math.round(meta*100);
-          const clientesAlvo = ticketValido && Number.isSafeInteger(metaCentavos) && metaCentavos>0
-            ? Math.ceil(metaCentavos/ticketCentavos) : '—';
+          const clientesAlvo = _painelClientesPorTicket(meta,ticketDia) ?? '—';
           return `<div style="background:var(--card2);border:1px solid ${pct>=_superPctDe(meta,superMeta)?'rgba(139,92,246,.4)':pct>=100?'rgba(46,204,135,.3)':pct>=70?'rgba(201,168,76,.2)':'var(--borda)'};border-radius:12px;padding:14px">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px">
               <div>
@@ -39394,7 +39424,113 @@ function limparLanc(){
 let _tabMeta="dia";
 function tabM(t,el){_tabMeta=t;document.querySelectorAll("#page-metas .tab").forEach(e=>e.classList.remove("active"));el.classList.add("active");renderMetas();}
 
+window._s012AoTrocarSessao.push(()=>{
+  document.getElementById('metas-vendedora-sel')?.replaceChildren();
+  document.getElementById('metas-vendedora-resultado')?.replaceChildren();
+});
+
+async function renderMetasVendedora(){
+  const seletor=document.getElementById('metas-vendedora-sel');
+  const resultado=document.getElementById('metas-vendedora-resultado');
+  if(!seletor || !resultado || _tabMeta!=='vendedora'
+      || !document.getElementById('page-metas')?.classList.contains('active')) return;
+  resultado.replaceChildren();
+  const ctx=window._s012Capturar?.(), dados=D;
+  const admin=ctx?.perfil==='admin';
+  const lojas=window._s012ContextoValido?.(ctx) ? LOJAS.filter(l=>admin || l.id===ctx.loja) : [];
+  const grupos=lojas.map(loja=>({loja,vendedoras:vendsAtivas(loja.id)}));
+  const equipe=grupos.flatMap(g=>g.vendedoras);
+  const selecionada=seletor.value;
+  const rotuloVazio=equipe.length ? 'Selecione uma vendedora' : 'Nenhuma vendedora ativa disponível';
+  seletor.replaceChildren(new window.Option(rotuloVazio,''));
+  for(const {loja,vendedoras} of grupos){
+    for(const v of vendedoras){
+      seletor.add(new window.Option(admin ? v.nome+' · '+loja.nome : v.nome,v.id));
+    }
+  }
+  seletor.disabled=!equipe.length;
+  const v=equipe.find(v=>String(v.id)===selecionada);
+  if(!v) return;
+  seletor.value=selecionada;
+  const lid=v.loja, data=hoje(), mes=data.slice(0,7), datas=_painelDatasClientes(data);
+  const aberta=_painelLojaAberta(lid,data);
+  const config=D.metasLoja?.[lid]?.[mes];
+  const montado=document.createElement('div');
+  montado.textContent='Apurando desempenho da vendedora…';
+  resultado.append(montado);
+  const vigente=()=>montado.isConnected && window._s012ContextoValido?.(ctx) && dados===D
+    && _tabMeta==='vendedora' && seletor.value===selecionada
+    && document.getElementById('page-metas')?.classList.contains('active')
+    && window.lojaVisivel(lid) && v.ativa!==false && v.loja===lid;
+
+  const positiva=valor=>Number.isFinite(Number(valor)) && Number(valor)>0 ? Number(valor) : null;
+  const metaMes=positiva(window.metaVendDoMes(v.id,mes));
+  const metasMes={mes:metaMes,superMes:positiva(window.superMetaVendDoMes(v.id,mes))};
+  const metaDia=aberta ? positiva(metaDiaProgressivaVend(v.id,data,metasMes)) : null;
+  const alvoDia=aberta ? window.alvoDiaVend(v.id,data,metasMes) : null;
+  const ticketIndividual=positiva(v.ticketAlvo);
+  const ticketLoja=positiva(config?.ticket);
+  const metaCliMes=Number(config?.metaCliMes);
+  const ratear=aberta && Number.isSafeInteger(metaCliMes) && metaCliMes>0;
+  const ler=_painelLeitorComHistorico(lid,datas.inicio,data,vigente);
+  const equipeLoja=equipe.filter(v=>v.loja===lid).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  const lerAnterior=pessoa=>datas.anterior<datas.inicio ? {atend:0}
+    : (pessoa && !pessoa.nome ? null : ler(datas.inicio,datas.anterior,pessoa));
+  const [realizado, anteriores]=await Promise.all([
+    ler(datas.inicio,data,v),
+    ratear ? Promise.all([lerAnterior(),...equipeLoja.map(lerAnterior)]) : null
+  ]);
+  if(!vigente() || !vendsAtivas(lid).some(pessoa=>pessoa.id===v.id)) return;
+
+  let clientes=null, ticket=null;
+  if(aberta){
+    if(ratear){
+      const [loja,...individuais]=anteriores;
+      const {alvos}=_painelRateioDiaClientes(lid,data,metaCliMes,equipeLoja,
+        _painelClientesApurados(loja),individuais,aberta);
+      clientes=alvos[equipeLoja.indexOf(v)]??null;
+      ticket=ticketIndividual ?? (metaDia!==null && clientes>0 ? metaDia/clientes : null);
+    } else {
+      ticket=ticketIndividual ?? ticketLoja;
+      clientes=_painelClientesPorTicket(metaDia,ticket);
+    }
+  }
+  const fat=Number.isFinite(realizado?.fat) ? realizado.fat : null;
+  const comparavel=fat!==null && metaMes!==null && !realizado.parcial;
+  const moeda=valor=>valor===null ? '—' : fmt(valor);
+  const cartao=(rotulo,valor)=>`<div class="kcard"><div class="kl">${rotulo}</div><div class="kv">${valor}</div></div>`;
+  const rotuloFat=alvoDia==='super' ? 'Super meta de faturamento'
+    : alvoDia==='superBatida' ? 'Ritmo da super meta de faturamento' : 'Meta de faturamento';
+  montado.innerHTML=`<h2 class="st">Mês atual · ${mes.slice(5)}/${mes.slice(0,4)}</h2>
+    <div class="kgrid">
+      ${cartao('Meta mensal',moeda(metaMes))}
+      ${cartao(realizado?.parcial && fat!==null ? 'Realizado parcial' : 'Realizado',moeda(fat))}
+      ${cartao('Atingimento',comparavel ? (100*fat/metaMes).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%' : '—')}
+      ${cartao('Falta para a meta',moeda(comparavel ? Math.max(0,metaMes-fat) : null))}
+    </div>
+    ${fat===null ? '<p class="ps">Realizado individual indisponível no período.</p>'
+      : realizado.historico ? '<p class="ps">Realizado inclui lançamentos do Histórico · Dia a dia.</p>' : ''}
+    <h2 class="st">Alvos de hoje · ${data.slice(8)}/${mes.slice(5)}</h2>
+    ${aberta ? `<div class="kgrid">
+      ${cartao(rotuloFat,moeda(metaDia))}
+      ${cartao('Meta de clientes convertidos',clientes??'—')}
+      ${cartao('TM alvo',moeda(ticket))}
+    </div>` : '<p class="ps">Loja fechada hoje.</p>'}`;
+}
+
 function renderMetas(){
+  const visaoLoja=document.getElementById('metas-visao-loja');
+  const visaoVendedora=document.getElementById('metas-visao-vendedora');
+  const visaoIndividual=_tabMeta==='vendedora';
+  if(visaoLoja) visaoLoja.hidden=visaoIndividual;
+  if(visaoVendedora) visaoVendedora.hidden=!visaoIndividual;
+  const pdf=document.getElementById('metas-pdf');
+  if(pdf) pdf.hidden=visaoIndividual;
+  if(visaoIndividual){
+    document.getElementById('metas-subtitulo').textContent='Desempenho individual';
+    return renderMetasVendedora();
+  }
+  document.getElementById('metas-vendedora-resultado')?.replaceChildren();
   const lid=lojaId();
   if((isAdmin()&&!LOJAS.length)||(!isAdmin()&&!window.lojaVisivel?.(lid))){
     const vazios={
