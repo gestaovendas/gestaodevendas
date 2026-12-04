@@ -10425,6 +10425,18 @@ service cloud.firestore {
         </div>
         <button class="btn-p" onclick="buscarHistoricoLoja()" style="padding:9px 20px;white-space:nowrap">🔍 Buscar</button>
       </div>
+      <details style="margin-top:12px">
+        <summary style="font-size:12px;color:var(--texto);cursor:pointer">Datas da comparação</summary>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+          <label style="font-size:11px;color:var(--muted)">Comparar de
+            <input type="date" id="hist-loja-comp-de" style="background:var(--cinza);border:1px solid var(--borda);border-radius:8px;padding:7px 10px;color:var(--texto)">
+          </label>
+          <label style="font-size:11px;color:var(--muted)">Comparar até
+            <input type="date" id="hist-loja-comp-ate" style="background:var(--cinza);border:1px solid var(--borda);border-radius:8px;padding:7px 10px;color:var(--texto)">
+          </label>
+        </div>
+        <p class="ps" style="margin-top:6px">Com as duas datas vazias, Buscar compara com o mesmo período do ano anterior.</p>
+      </details>
     </div>
 
     <!-- Resultado -->
@@ -10432,6 +10444,7 @@ service cloud.firestore {
 
       <!-- KPIs -->
       <div id="hist-loja-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:14px"></div>
+      <div id="hist-loja-comparativo"></div>
 
       <!-- Crescimento TM mês a mês / ano a ano -->
       <div class="sc" style="margin-bottom:12px;padding:16px 14px">
@@ -10519,11 +10532,24 @@ service cloud.firestore {
         </div>
         <button class="btn-p" onclick="buscarHistoricoVend()" style="padding:9px 20px;white-space:nowrap">🔍 Buscar</button>
       </div>
+      <details style="margin-top:12px">
+        <summary style="font-size:12px;color:var(--texto);cursor:pointer">Datas da comparação</summary>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+          <label style="font-size:11px;color:var(--muted)">Comparar de
+            <input type="date" id="hist-pg-comp-de" style="background:var(--cinza);border:1px solid var(--borda);border-radius:8px;padding:7px 10px;color:var(--texto)">
+          </label>
+          <label style="font-size:11px;color:var(--muted)">Comparar até
+            <input type="date" id="hist-pg-comp-ate" style="background:var(--cinza);border:1px solid var(--borda);border-radius:8px;padding:7px 10px;color:var(--texto)">
+          </label>
+        </div>
+        <p class="ps" style="margin-top:6px">Com as duas datas vazias, Buscar compara com o mesmo período do ano anterior.</p>
+      </details>
     </div>
 
     <!-- Resultado -->
     <div id="hist-pg-resultado" style="display:none">
       <div id="hist-pg-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:14px"></div>
+      <div id="hist-pg-comparativo"></div>
       <!-- Crescimento TM -->
       <div class="sc" style="margin-bottom:12px;padding:16px 14px">
         <div style="font-size:12px;font-weight:700;color:var(--verde);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">📈 Crescimento — TM, Faturamento e Atendimentos</div>
@@ -10590,7 +10616,7 @@ service cloud.firestore {
 // Por isso o que vale é a lista de CAPACIDADES: cada proteção registra a si
 // mesma. Rode avatimVerificar() no console e veja o que está de fato ativo
 // naquele navegador, sem depender de eu manter uma data em dia.
-window.AVATIM_BUILD = '2026-12-01b';
+window.AVATIM_BUILD = '2026-12-03a';
 /**
  * [R135] Corpo de uma função SEM os comentários.
  *
@@ -11067,7 +11093,7 @@ window.AVATIM_RECURSOS = {
                             && !/<th[^>]*>(OTIMISTA|CONSERVADOR)</.test(String(_relProjecao)),
   // [R143] KPIs do histórico enxergam a planilha do CRM
   histKpiLeCrm:          () => typeof buscarHistoricoLoja === 'function'
-                            && /_crescLinhasLoja\(lid, de, ate, \{semExtra:true\}\)/.test(String(buscarHistoricoLoja)),
+                            && /_crescLinhasLoja\(lid, de, ate, \{semExtra:true(?:,\s*exato:true)?\}\)/.test(String(buscarHistoricoLoja)),
   // [R139] sync nao apaga mais os percentuais por perfil
   modalidadesSobrevivemSync: () => typeof window.mergeConfigModalidades === 'function'
                             && /porPerfil/.test(String(window.mergeConfigModalidades))
@@ -15868,10 +15894,10 @@ const _RENDER_PAGINA = {
       const de = document.getElementById('hist-pg-de')?.value;
       const ate = document.getElementById('hist-pg-ate')?.value;
       if(resultado && resultado.style.display !== 'none' && vendId && de && ate)
-        buscarHistoricoVend();
+        buscarHistoricoVend(true);
       return;
     }
-    if(typeof buscarHistoricoLoja === 'function') buscarHistoricoLoja();
+    if(typeof buscarHistoricoLoja === 'function') buscarHistoricoLoja(true);
   },
   lancperloja: () => { if(typeof renderHistoricoLoja === 'function') renderHistoricoLoja(); }
   // ── Fora do mapa DE PROPÓSITO (as duas só produzem conteúdo quando
@@ -41342,7 +41368,7 @@ window._s074LimparResultadoHistoricoVend=function(tipo){
   const pagina=tipo==='pagina';
   const raiz=document.getElementById(pagina?'hist-pg-resultado':'hist-vend-resultado');
   const filhos=pagina
-    ?['hist-pg-kpis','hist-pg-crescimento','hist-pg-tabela','hist-pg-conciliacao','hist-pg-periodo-label']
+    ?['hist-pg-kpis','hist-pg-crescimento','hist-pg-comparativo','hist-pg-tabela','hist-pg-conciliacao','hist-pg-periodo-label']
     :['hist-vend-kpis','hist-vend-crescimento','hist-vend-tabela','hist-vend-campanhas'];
   filhos.forEach(id=>document.getElementById(id)?.replaceChildren());
   if(raiz){
@@ -52047,6 +52073,9 @@ function selecionarMesHistVend(mesesAtras){
     const fmt2 = n => String(n).padStart(2,'0');
     de  = inicio.getFullYear()+'-'+fmt2(inicio.getMonth()+1)+'-01';
     ate = hoje();
+  } else if(mesesAtras===12){
+    de=hoje_d.getFullYear()+'-01-01';
+    ate=hoje_d.getFullYear()+'-12-31';
   } else {
     const r = _rangeParaMes(mesesAtras);
     de = r.de; ate = r.ate;
@@ -52106,6 +52135,30 @@ function iniciarPaginaHistorico(){
   buscarHistoricoLoja();
 }
 
+function _n018HistVendTemCrm(v,de,ate,lid){
+  const aliases=Array.isArray(v.crmAliases)?v.crmAliases:[];
+  const lojas=new Set([v.loja,...aliases.map(a=>a?.loja)]);
+  return [...lojas].some(loja=>{
+    if(!window.lojaVisivel(loja)||(lid&&loja!==lid)||(!isAdmin()&&loja!==lojaId())) return false;
+    const meses=Object.values(D.crm?.[loja]||{}).flatMap(cubo=>cubo?.meses||[]);
+    return meses.some(mes=>{
+      if(mes<de.slice(0,7)||mes>ate.slice(0,7)) return false;
+      const crm=window._s007RegistroCrmVendMes(v.id,mes,null,true,loja);
+      return crm&&(crm.fat!==0||crm.notas>0||crm.itens!==0);
+    });
+  });
+}
+
+function _n018HistCandidatosVend(de,ate,lid){
+  const candidatos=window._s074CandidatosVend(de,ate,lid);
+  const vistos=new Set(candidatos.map(v=>v.id));
+  for(const v of D.vendedoras||[]){
+    if(v?.id&&v.ativa!==false&&!vistos.has(v.id)&&_n018HistVendTemCrm(v,de,ate,lid))
+      candidatos.push(v);
+  }
+  return candidatos;
+}
+
 function _preencherSelHistPg(preencherDatas=true){
   const sel = document.getElementById('hist-pg-sel-vend');
   if(!sel) return;
@@ -52120,8 +52173,7 @@ function _preencherSelHistPg(preencherDatas=true){
     if(ate && !ate.value) ate.value = hj;
   }
   const selecionada=sel.value;
-  const vends=window._s074CandidatosVend?.('0000-01-01',hj,isAdmin()?null:lid)
-    ||(isAdmin()?vendsPessoasDaRede():vendsPessoasDaLoja(lid)).filter(v=>window.lojaVisivel?.(v.loja));
+  const vends=_n018HistCandidatosVend('0001-01-01',hj,isAdmin()?null:lid);
   sel.innerHTML = '<option value="">Selecione...</option>'
     + vends.map(v=>`<option value="${v.id}">${v.nome}${isAdmin()?' ('+(window._s074LojaRotuloVend?.(v)||'Histórico em lojas ativas')+')':''}</option>`).join('');
   if(vends.some(v=>v.id===selecionada)) sel.value=selecionada;
@@ -52209,6 +52261,132 @@ function _crescAnotarCoberturaAno(linhas){
  * discordar dos KPIs logo acima, na mesma tela. Nesse caso vale o
  * lançamento, que é diário e dá para cortar, com a meta rateada.
  */
+const _n018HistDetalheRemoto=new WeakMap();
+function _n018HistChaveDetalhe(ctx,lid,ano){
+  return JSON.stringify([ctx.owner,ctx.geracao,window._crmVersao,
+    window._s033MainReadStart?.(ctx)?.seqs?.crm_indice??null,window._crmTsVisto?.[lid]?.[ano],
+    window._crmTsVisto?._geracoes?.[lid]?.[ano],window._crmNaoEnviados?.[lid+'|'+ano]]);
+}
+
+function _n018HistPrepararDetalhe(lojas,faixas,ctx,vigente){
+  if(!ctx||!window._s012ContextoValido?.(ctx)) return;
+  const pares=new Map();
+  for(const {de,ate} of faixas.filter(Boolean)){
+    const fim=ate>hoje()?hoje():ate;
+    if(de>fim) continue;
+    for(const mes of new Set([de.slice(0,7),fim.slice(0,7)])){
+      if(mes<hoje().slice(0,7)&&window._mesInteiroNoPeriodo(mes,de,fim)) continue;
+      const ano=mes.slice(0,4), a=de>mes+'-01'?de:mes+'-01';
+      for(const lid of lojas){
+        const cubo=D.crm?.[lid]?.[ano];
+        if(cubo?.meses?.includes(mes)&&cubo.periodo?.fim>=a&&!_n018HistPlanilha(lid,mes))
+          pares.set(lid+'|'+ano,{lid,ano,cubo});
+      }
+    }
+  }
+  if(!pares.size) return null;
+  return Promise.all([...pares.values()].map(async par=>{
+    const {lid,ano,cubo}=par, chave=_n018HistChaveDetalhe(ctx,lid,ano);
+    const dados=D;
+    const valida=()=>D===dados&&window._s012ContextoValido(ctx)&&window.lojaVisivel?.(lid)
+      &&(isAdmin()||lid===lojaId())&&D.crm?.[lid]?.[ano]===cubo&&_n018HistChaveDetalhe(ctx,lid,ano)===chave;
+    const indice=await _crmPeriodoCarregar(par,ctx,valida,chave);
+    if(indice&&valida()&&vigente()) _n018HistDetalheRemoto.set(cubo,{chave,indice});
+  }));
+}
+
+const _n018HistDetalheLocal=new WeakMap();
+function _n018HistPlanilha(lid,mes,nomes=null,vid=null){
+  const ano=mes.slice(0,4), cubo=D.crm?.[lid]?.[ano];
+  const compacto=_crmPeriodoDiasN014(cubo,mes);
+  if(compacto){
+    const rotulos=nomes&&compacto.vendedores.filter(n=>nomes.has(_crmNorm(n)));
+    if(rotulos){
+      if(rotulos.length>1||(!rotulos.length&&
+          (mes>=hoje().slice(0,7)||!window._crmIdentidadeVendComprovada(vid,lid)))) return null;
+      const ambiguo=compacto.vendedores.some(nome=>{
+        const chave=_crmNorm(nome);
+        return !nomes.has(chave)&&window._crmDonosRotuloLoja(lid,chave).has(vid);
+      });
+      if(ambiguo) return null;
+    }
+    const rotulo=rotulos?rotulos[0]:null;
+    return {ini:compacto.ini,fim:compacto.fim,ler:d=>compacto.dias.get(d)?.get(rotulo)||_crmPeriodoTotais()};
+  }
+  const ctx=window._s012Capturar?.();
+  if(!ctx||!cubo?.meses?.includes(mes)) return null;
+  const local=_crmPeriodoLocais.get(cubo);
+  const confirmado=local?.owner===ctx.owner&&local.geracao===ctx.geracao
+    &&window._crmComprasClienteValido(cubo._comprasCliente);
+  const usarLocal=confirmado||window.crmDetalheDisponivelNoCubo?.(ctx,lid,ano);
+  const remoto=_n018HistDetalheRemoto.get(cubo);
+  if(!usarLocal&&(!remoto||remoto.chave!==_n018HistChaveDetalhe(ctx,lid,ano))) return null;
+  const detalhe=cubo._comprasCliente;
+  const ini=cubo.periodo?.ini, fim=cubo.periodo?.fim;
+  if(cubo.periodo?._aproximado||cubo._aproximado||!_b005DataValida(ini)||!_b005DataValida(fim)) return null;
+  if(usarLocal&&!_n018HistDetalheLocal.has(detalhe))
+    _n018HistDetalheLocal.set(detalhe,_crmPeriodoIndexarDetalhe(cubo,detalhe));
+  const indice=(usarLocal?_n018HistDetalheLocal.get(detalhe):remoto.indice).get(mes);
+  if(!indice||!_crmPeriodoDiario(indice,mes+'-01',mes+'-31',nomes)) return null;
+  if(nomes&&[...indice.esperadas].filter(n=>nomes.has(_crmNorm(n))).length!==1) return null;
+  return {ini,fim,ler:d=>_crmPeriodoDiario(indice,d,d,nomes)};
+}
+
+function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
+  const fim=b>hoje()?hoje():b;
+  const opcoes={historicoLojaExato:true,preservarZeroExplicito:true,complementarLojaPorDia:true,
+    comparativoRelatorio:true,contagensInformadas:true,...opcoesExtras};
+  const resumo=window._periodoConsolidado(lid,a,b,opcoes);
+  const compacto=_n018HistPlanilha(lid,mes);
+  const atual=mes===hoje().slice(0,7);
+  if(!compacto||fim<a){
+    const cobertura=resumo.cobertura;
+    const datas=cobertura.segmentos[0]?.dias;
+    if(datas&&fim===b){
+      const dias=(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000+1;
+      for(const [k,valores] of Object.entries(datas)){
+        if(valores.length===dias){
+          cobertura.metricas[k]='completo';
+          cobertura.segmentos[0].metricas[k]='completo';
+        }
+      }
+      if(Object.values(cobertura.metricas).every(e=>e==='completo')){
+        cobertura.estado='completo';
+        cobertura.segmentos[0].estado='completo';
+      }
+    }
+    return resumo;
+  }
+
+  const dias=[];
+  for(let data=a;data<=fim;data=_n018HistDiaSeguinte(data)){
+    const noImportado=data>=compacto.ini&&data<=compacto.fim;
+    let manual;
+    if(atual||!noImportado) manual=_lancEntre(lid,data,data,opcoes);
+    if(noImportado&&(!manual||!Object.values(manual.disponivel).some(Boolean))){
+      const crm=compacto.ler(data);
+      dias.push({data,fonte:'crm',...crm,tm:true,pa:true});
+    }else if(manual&&Object.values(manual.disponivel).some(Boolean)){
+      const valores=Object.fromEntries(Object.keys(manual.disponivel)
+        .filter(k=>manual.disponivel[k]).map(k=>[k,manual[k]]));
+      const tm=_acompMesmaCoorte(manual.coortes.fat,manual.coortes.atend);
+      const pa=_acompMesmaCoorte(manual.coortes.itens,manual.coortes.atend);
+      dias.push({data,fonte:'lancamento',...valores,tm,pa,
+        coortes:manual.coortes,atribuicaoPendente:manual.atribuicaoPendente});
+    }
+  }
+  if(!dias.length) return resumo;
+  const apurado=_n018HistApurarDias(dias,a,b);
+  const {cobertura,fonte}=apurado;
+  if(dias.some(d=>d.tm===false)) cobertura.pares.tm=false;
+  if(dias.some(d=>d.pa===false)) cobertura.pares.pa=false;
+  const fontes=Object.fromEntries(Object.keys(cobertura.metricas).map(k=>[k,
+    cobertura.metricas[k]==='indisponivel'?'indisponivel':fonte==='lancamento'?'lancamento-diario':fonte]));
+  Object.assign(cobertura.segmentos[0],{mes,dataIni:a,dataFim:fim,fonte,
+    estado:cobertura.estado,metricas:cobertura.metricas,pares:cobertura.pares,fontes});
+  return {...apurado,diasN018:dias};
+}
+
 window._crescLinhasLoja = function(lid, de, ate, opts){
   opts = opts || {};
   if(lid && !window.lojaVisivel?.(lid)) return [];
@@ -52228,7 +52406,8 @@ window._crescLinhasLoja = function(lid, de, ate, opts){
     // O mês de comparação pode vir antes do recorte; só esse mês extra
     // começa no dia 1. O mês originalmente selecionado preserva o dia pedido.
     const deMesLinha = l.mes === deMesOrig ? de : l.mes + '-01';
-    const coberto = window._crescMesCoberto(l.mes, deMesLinha, ate);
+    const coberto = opts.exato?window._mesInteiroNoPeriodo(l.mes,deMesLinha,ate>hoje()?hoje():ate)
+      :window._crescMesCoberto(l.mes, deMesLinha, ate);
     let fat = l.fat, trans = l.atend, aniv = l.aniv, inativ = l.inativ,
         meta = l.meta, fonte = l.fonte;
     let cobertura = null;
@@ -52237,8 +52416,32 @@ window._crescLinhasLoja = function(lid, de, ate, opts){
     // Uma fonte mensal não cobre a borda parcial do intervalo. Reutilizar
     // o agregador de B040 mantém os fatos diários e sua metadata de cobertura;
     // CRM continua valendo nos meses inteiros, decidido acima.
-    let _crmNoRecorte = false;
-    if(!coberto){
+    let _crmNoRecorte = false, itens=l.itens||0, diasN018=null;
+    if(opts.exato){
+      const fimMes=l.mes+'-'+String(new Date(Number(l.mes.slice(0,4)),Number(l.mes.slice(5,7)),0).getDate()).padStart(2,'0');
+      const b=ate<fimMes?ate:fimMes;
+      const porLoja=lojas.map(x=>({loja:x,..._n018HistLojaMes(x,l.mes,deMesLinha,b)}));
+      fat=porLoja.reduce((s,p)=>s+p.fat,0);
+      trans=porLoja.reduce((s,p)=>s+p.atend,0);
+      itens=porLoja.reduce((s,p)=>s+p.itens,0);
+      const recortes=porLoja.map(p=>p.cobertura);
+      const metricas=Object.fromEntries(['fat','atend','itens'].map(k=>[k,_acompEstadosMetrica(recortes,k)]));
+      const estados=Object.values(metricas);
+      const segmentos=porLoja.flatMap(p=>p.cobertura.segmentos.map(s=>({...s,loja:p.loja})));
+      cobertura={estado:estados.every(e=>e==='completo')?'completo'
+        :estados.some(e=>e!=='indisponivel')?'subtotal':'indisponivel',metricas,segmentos};
+      paresTm.push(...recortes.map(p=>p.pares?.tm===true));
+      const fontes=new Set(segmentos.flatMap(s=>s.fonte==='misto'?['crm','lancamento']:[s.fonte])
+        .map(f=>['diario','lancamento-diario'].includes(f)?'lancamento':f==='periodo'?'historico':f)
+        .filter(f=>f&&f!=='indisponivel'));
+      fonte=fontes.size>1?'misto':fontes.values().next().value||null;
+      diasN018=porLoja.map(p=>({loja:p.loja,dias:p.diasN018,segmentos:p.cobertura.segmentos,
+        fat:p.fat,atend:p.atend}));
+      const lanc=lojas.map(x=>window._histLancLoja(x,deMesLinha,b));
+      const fx=window._histFluxoAnivInat(deMesLinha,b,lid);
+      aniv=fx.aniv||lanc.reduce((s,p)=>s+p.aniv,0);
+      inativ=fx.inativ||lanc.reduce((s,p)=>s+p.inativ,0);
+    }else if(!coberto){
       const [y, m] = l.mes.split('-').map(Number);
       const ini = l.mes + '-01';
       const fim = l.mes + '-' + String(new Date(y, m, 0).getDate()).padStart(2,'0');
@@ -52301,7 +52504,7 @@ window._crescLinhasLoja = function(lid, de, ate, opts){
       // mesmo recorte, sem atrelar mês cheio de CRM a uma janela parcial.
       meta = lojas.reduce((s2, x) => {
         const metaMes = metaDoMes(x, l.mes).valor || 0;
-        return s2 + metaMes * window._histFracaoMes(l.mes, deMesLinha, ate, x);
+        return s2 + metaMes * window._histFracaoMes(l.mes, deMesLinha, opts.exato&&ate>hoje()?hoje():ate, x);
       }, 0);
     }
     if(!cobertura){
@@ -52310,7 +52513,7 @@ window._crescLinhasLoja = function(lid, de, ate, opts){
     }
     cobertura.pares={...(cobertura.pares||{}),tm:paresTm.length>0&&paresTm.every(Boolean)};
     return {
-      mes: l.mes, nome: _crescNomeMes(l.mes), fat, trans, aniv, inativ,
+      mes: l.mes, nome: _crescNomeMes(l.mes), fat, trans, itens, aniv, inativ, diasN018,
       tm: trans > 0 ? fat/trans : 0,
       meta,
       pctMeta: meta > 0 ? (fat / meta * 100) : null,
@@ -52325,15 +52528,79 @@ window._crescLinhasLoja = function(lid, de, ate, opts){
   // Uma linha mensal pode ser filtrada da tabela por ausência de movimento;
   // mantenha essa ausência no estado anual das linhas que restarem.
   _crescAnotarCoberturaAno(linhas);
-  return linhas.filter(l => l.fat > 0 || l.meta > 0 || l.fonte != null);
+  return opts.incluirSemDados?linhas:linhas.filter(l => l.fat > 0 || l.meta > 0 || l.fonte != null);
 };
+
+// Uma identidade pertence à loja da data da venda. Um apelido ambíguo
+// não pode alocar faturamento a uma pessoa.
+function _n018HistDiasVend(v,a,b,lid,regs){
+  const manuais=new Map(regs.filter(([data])=>data>=a&&data<=b));
+  const dias=[];
+  const compactoPorLoja=new Map();
+  for(let data=a;data<=b;data=_n018HistDiaSeguinte(data)){
+    const loja=window._s074RotaVendVisivel?.(v.id,data,v)?.loja;
+    if(!loja||(lid&&loja!==lid)||(!isAdmin()&&loja!==lojaId())) continue;
+    const reg=manuais.get(data);
+    const mes=data.slice(0,7);
+    if(!compactoPorLoja.has(loja)){
+      const nomes=window._crmNomesVinculadosVend?.(v.id,loja);
+      compactoPorLoja.set(loja,nomes?.size?_n018HistPlanilha(loja,mes,nomes,v.id):null);
+    }
+    const importado=compactoPorLoja.get(loja);
+    if(importado&&data>=importado.ini&&data<=importado.fim
+        &&(!reg||!['val','trans','cli','itens'].some(k=>_acompNumeroValido(reg,k))||mes<hoje().slice(0,7))){
+      const crm=importado.ler(data);
+      dias.push({data,fonte:'crm',...crm});
+    }else if(reg){
+      const vendas={};
+      if(_acompNumeroValido(reg,'val')) vendas.fat=Number(reg.val);
+      if(_acompNumeroValido(reg,'trans')||_acompNumeroValido(reg,'cli'))
+        vendas.atend=_vendasVendAtend(reg);
+      if(_acompNumeroValido(reg,'itens')) vendas.itens=Number(reg.itens);
+      if(Object.keys(vendas).length) dias.push({data,fonte:'lancamento',...vendas});
+    }
+  }
+  return dias;
+}
+
+function _n018HistDiaSeguinte(data){
+  const dia=new Date(data+'T00:00:00Z');
+  dia.setUTCDate(dia.getUTCDate()+1);
+  return dia.toISOString().slice(0,10);
+}
+
+function _n018HistApurarDias(dias,a,b){
+  const campos=['fat','atend','itens'], totais=_crmPeriodoTotais();
+  const datas=Object.fromEntries(campos.map(k=>[k,[]]));
+  for(const dia of dias){
+    for(const k of campos){
+      if(!Number.isFinite(dia[k])) continue;
+      totais[k]+=dia[k];
+      datas[k].push(dia.data);
+    }
+  }
+  const esperados=(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000+1;
+  const metricas=Object.fromEntries(campos.map(k=>[k,
+    !datas[k].length?'indisponivel':datas[k].length===esperados?'completo':'subtotal']));
+  const estado=Object.values(metricas).every(x=>x==='completo')?'completo'
+    : Object.values(metricas).some(x=>x==='subtotal'||x==='completo')?'subtotal':'indisponivel';
+  const fontes=new Set(dias.map(d=>d.fonte));
+  return {...totais,fonte:fontes.size>1?'misto':fontes.values().next().value||null,
+    cobertura:{estado,metricas,pares:{tm:_crescMesmoConjunto(datas.fat,datas.atend),pa:_crescMesmoConjunto(datas.itens,datas.atend)},
+      segmentos:[{dias:datas}]}};
+}
 
 /** Linhas mensais de um(a) vendedor(a) — CRM quando cobre o mês, senão lançamento. */
 window._crescLinhasVend = function(vendId, de, ate, opts){
   opts = opts || {};
-  const v = (D.vendedoras || []).find(x => x.id === vendId);
-  const _regsVisiveisVend=window._s074RegistrosVendVisiveis?.(vendId,de,ate)||[];
-  if(!v || (!window.lojaVisivel?.(v.loja)&&!_regsVisiveisVend.length)) return [];
+  const v = (D.vendedoras || []).find(x => x.id === vendId)
+    ||(opts.exato?D._vendsExcluidasMeta?.[vendId]:null);
+  const lojaFiltro=opts.loja||(!isAdmin()?lojaId():null);
+  const _regsVisiveisVend=(window._s074RegistrosVendVisiveis?.(vendId,de,ate)||[])
+    .filter(([d])=>!lojaFiltro||window._s074RotaVendVisivel?.(vendId,d,v)?.loja===lojaFiltro);
+  if(!v || (!window.lojaVisivel?.(v.loja)&&!_regsVisiveisVend.length
+      &&!(opts.exato&&_n018HistVendTemCrm(v,de,ate,lojaFiltro)))) return [];
+  const pessoa=v.id?v:{...v,id:vendId};
   const deMesOrig = de.slice(0,7), ateMes = ate.slice(0,7);
   let deMes = deMesOrig;
   // [R143] ver _crescLinhasLoja: somar totais não pode levar o mês extra.
@@ -52350,18 +52617,23 @@ window._crescLinhasVend = function(vendId, de, ate, opts){
     // O mês de comparação pode vir antes do recorte; só esse mês extra
     // começa no dia 1. O mês originalmente selecionado preserva o dia pedido.
     const deMesLinha = mes === deMesOrig ? de : ini;
-    const coberto = window._crescMesCoberto(mes, deMesLinha, ate);
+    const coberto = opts.exato?window._mesInteiroNoPeriodo(mes,deMesLinha,ate>hoje()?hoje():ate)
+      :window._crescMesCoberto(mes, deMesLinha, ate);
     // CRM é mensal: só um mês totalmente coberto pode usar a linha da pessoa.
     // Qualquer borda parcial usa os fatos diários daquela pessoa.
-    const c = coberto ? window._s007RegistroCrmVendMes(vendId, mes) : null;
+    const c = coberto ? window._s007RegistroCrmVendMes(vendId, mes, null, false, lojaFiltro) : null;
     const _crmVale = !!c;
     // [R160] a meta DO MÊS (R148); o campo único só vale pelo corrente
-    const metaMes = window.lojaVisivel?.(v.loja) ? (window.metaVendDoMes(vendId, mes)||0) : null;
+    const metaPermitida=window.lojaVisivel?.(v.loja)&&(!opts.exato||!lojaFiltro||lojaFiltro===v.loja);
+    const metaMes = metaPermitida ? (window.metaVendDoMes(vendId, mes)||0) : null;
     const a = coberto ? ini : (deMesLinha > ini ? deMesLinha : ini);
     const b = coberto ? fim : (ate  < fim ? ate  : fim);
-    const lc = window._histLancVend(vendId, a, b);
+    const lc = window._histLancVend(vendId, a, b, lojaFiltro, v);
+    const diasN018=opts.exato?_n018HistDiasVend(pessoa,a,b>hoje()?hoje():b,lojaFiltro,
+      window._s074RegistrosVendVisiveis?.(vendId,a,b)||[]):[];
+    const apurado=diasN018.length?_n018HistApurarDias(diasN018,a,b):null;
 
-    let fat, trans, fonte;
+    let fat, trans, fonte, itens=c?.itens||0;
     if(_crmVale){ fat = c.fat; trans = c.notas || 0; fonte = 'crm'; }
     else { fat = lc.fat; trans = lc.trans; fonte = null; }
 
@@ -52391,11 +52663,17 @@ window._crescLinhasVend = function(vendId, de, ate, opts){
       if(Object.values(metricas).some(Boolean)) fonte='lancamento';
     }
 
+    const usarDias=opts.exato&&apurado&&(!c||diasN018.some(d=>d.fonte==='crm'));
+    if(usarDias){
+      ({fat,itens,fonte,cobertura}=apurado);
+      trans=apurado.atend;
+    }
+
     // Aniversariante e inativo não existem no CRM — são marcação de
     // atendimento. Vêm da Origem do Fluxo e, na falta dela, do lançamento.
     let aniv = 0, inativ = 0;
     try{
-      const fx = window._histFluxoAnivInat(a, b, null).porVend.get(vendId);
+      const fx = window._histFluxoAnivInat(a, b, lojaFiltro).porVend.get(vendId);
       if(fx && (fx.aniv || fx.inativ)){ aniv = fx.aniv; inativ = fx.inativ; }
       else { aniv = lc.aniv; inativ = lc.inativ; }
     }catch(e){ aniv = lc.aniv; inativ = lc.inativ; }
@@ -52403,11 +52681,13 @@ window._crescLinhasVend = function(vendId, de, ate, opts){
     // [R146] Mês que veio da planilha vale inteiro, e a meta acompanha —
     // faturamento cheio contra meta rateada daria percentual sem sentido.
     const metaEf = coberto ? metaMes
-                 : metaMes * window._histFracaoMes(mes, deMesLinha, ate, v.loja);
+                 : metaMes * window._histFracaoMes(mes, deMesLinha, opts.exato&&ate>hoje()?hoje():ate, v.loja);
     return {
-      mes, nome: _crescNomeMes(mes), fat, trans, aniv, inativ,
+      mes, nome: _crescNomeMes(mes), fat, trans, itens, aniv, inativ,
+      diasN018:usarDias?diasN018:null,
       tm: trans > 0 ? fat/trans : 0,
       meta: metaEf,
+      metaDisponivel:metaMes>0,
       pctMeta: metaEf > 0 ? (fat / metaEf * 100) : null,
       cobertura,
       fonte,
@@ -52416,7 +52696,7 @@ window._crescLinhasVend = function(vendId, de, ate, opts){
     };
   });
   _crescAnotarCoberturaAno(linhas);
-  return linhas.filter(l => l.fat > 0 || l.meta > 0 || l.fonte != null);
+  return opts.incluirSemDados?linhas:linhas.filter(l => l.fat > 0 || l.meta > 0 || l.fonte != null);
 };
 
 function calcCrescimento(diasMapInput, getFatTransFn, metasPorMes, linhasPre){
@@ -52553,17 +52833,99 @@ function calcCrescimento(diasMapInput, getFatTransFn, metasPorMes, linhasPre){
       </table></div>
     </div>`:''}`;
 }
+function _n018HistIntervalo(prefixo,de,ate){
+  const escolhidoDe=document.getElementById(prefixo+'-comp-de')?.value;
+  const escolhidoAte=document.getElementById(prefixo+'-comp-ate')?.value;
+  if(escolhidoDe||escolhidoAte)
+    return escolhidoDe&&escolhidoAte&&escolhidoDe<=escolhidoAte
+      ? {de:escolhidoDe,ate:escolhidoAte} : null;
+  const anoAnterior=data=>{
+    const [ano,mes,dia]=data.split('-').map(Number);
+    const ultimo=new Date(Date.UTC(ano-1,mes,0)).getUTCDate();
+    return (ano-1)+data.slice(4,8)+String(Math.min(dia,ultimo)).padStart(2,'0');
+  };
+  return {de:anoAnterior(de),ate:anoAnterior(ate)};
+}
+
+function _n018HistMesmaFaixa(prefixo,de,ate,anterior){
+  const atual=_n018HistIntervalo(prefixo,de,ate);
+  return atual?.de===anterior?.de&&atual?.ate===anterior?.ate;
+}
+
+function _n018HistComparativo(prefixo,de,ate,linhas,lojas=null){
+  const el=document.getElementById(prefixo+'-comparativo');
+  if(!el) return;
+  const outro=_n018HistIntervalo(prefixo,de,ate);
+  if(!outro){
+    el.textContent='Informe as duas datas do intervalo de comparação em ordem cronológica.';
+    return;
+  }
+  const somar=(ini,fim)=>{
+    const meses=linhas(ini,fim);
+    const segmentos=meses.map(m=>m.cobertura);
+    const semDatas=segmentos.some(c=>c.segmentos?.some(s=>!s.dias&&
+      Object.values(s.metricas||{}).some(e=>e!=='indisponivel')));
+    const fat=meses.reduce((s,m)=>s+m.fat,0);
+    const atend=meses.reduce((s,m)=>s+m.trans,0);
+    const itens=meses.reduce((s,m)=>s+(m.itens||0),0);
+    const metas=lojas?lojas.map(lid=>_acompMetaPeriodo(lid,ini,fim))
+      :meses.map(m=>({valor:m.meta,disponivel:m.metaDisponivel}));
+    const meta=metas.reduce((s,m)=>s+(m.valor||0),0);
+    const estados=Object.fromEntries(['fat','atend','itens'].map(k=>[k,_acompEstadosMetrica(segmentos,k)]));
+    estados.tm=segmentos.every(m=>m.pares?.tm===true)&&atend>0
+      ? _relCoberturaPar(estados.fat,estados.atend) : 'indisponivel';
+    estados.meta=metas.length&&metas.every(m=>m.disponivel)?'completo':'indisponivel';
+    estados.pct=estados.fat==='completo'&&meta>0?estados.meta:'indisponivel';
+    const fontes=[...new Set(meses.flatMap(m=>m.fonte==='misto'?['crm','lancamento']:[m.fonte]).filter(Boolean))];
+    const dias=k=>segmentos.flatMap(c=>c.segmentos||[]).flatMap(s=>(s.dias?.[k]||[])
+      .map(data=>({data,loja:s.loja||''})));
+    return {fat,atend,itens,meta,tm:atend>0?fat/atend:null,pct:meta>0?fat/meta*100:null,estados,fontes,dias,semDatas};
+  };
+  const atual=somar(de,ate), anterior=somar(outro.de,outro.ate);
+  const rotulos={crm:'Planilha CRM',lancamento:'Lançamentos manuais',historico:'Histórico mensal'};
+  const periodo=(a,b)=>brData(a)+(a===b?'':' a '+brData(b));
+  const exibir=(x,k,formatar)=>x.estados[k]==='indisponivel'?'—':formatar(x[k])
+    +(x.estados[k]==='subtotal'?' <small>(subtotal observado)</small>':'');
+  const padrao=(x,chave,inicio)=>{
+    const diaZero=Date.parse(inicio+'T00:00:00Z');
+    return [...new Set(x.dias(chave).map(({data,loja})=>loja+'|'+(Date.parse(data+'T00:00:00Z')-diaZero)/86400000))]
+      .sort().join(',');
+  };
+  const nDias=(a,b)=>(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000;
+  const comparaveis=(k)=>{
+    if(nDias(de,ate)!==nDias(outro.de,outro.ate)||ate>hoje()||outro.ate>hoje()) return false;
+    if(atual.estados[k]==='completo'&&anterior.estados[k]==='completo') return true;
+    if(atual.estados[k]!=='subtotal'||anterior.estados[k]!=='subtotal'||atual.semDatas||anterior.semDatas) return false;
+    return (k==='tm'?['fat','atend']:[k==='pct'?'fat':k]).every(chave=>
+      padrao(atual,chave,de)&&padrao(atual,chave,de)===padrao(anterior,chave,outro.de));
+  };
+  const pct=x=>x.toFixed(1)+'%';
+  const medidas=[['Faturamento','fat',fmt],['Meta','meta',fmt],['Realizado / meta','pct',pct],
+    ['Atendimentos','atend',String],['TM','tm',fmt],['Itens','itens',String]];
+  el.innerHTML='<div style="overflow-x:auto"><table class="dtable"><thead><tr><th>Indicador</th><th>'
+    +periodo(de,ate)+'</th><th>'+periodo(outro.de,outro.ate)
+    +'</th><th>Variação</th></tr></thead><tbody>'
+    +medidas.map(([nome,k,formatar])=>{
+      const delta=comparaveis(k)&&anterior[k]!==0?(atual[k]-anterior[k])/Math.abs(anterior[k])*100:null;
+      return '<tr><th>'+nome+'</th><td>'+exibir(atual,k,formatar)+'</td><td>'
+        +exibir(anterior,k,formatar)+'</td><td>'+(delta===null?'—':(delta>0?'+':'')+pct(delta))+'</td></tr>';
+    }).join('')+'<tr><th>Fontes</th><td>'+atual.fontes.map(f=>rotulos[f]).filter(Boolean).join(' + ')
+    +'</td><td>'+anterior.fontes.map(f=>rotulos[f]).filter(Boolean).join(' + ')+'</td><td>—</td></tr>'
+    +'</tbody></table></div>';
+}
+
 function _s074LimparResultadoHistoricoLoja(){
   window._histRealMetaDados=null;
-  ['hist-loja-kpis','hist-loja-tabela','hist-loja-por-vend','hist-loja-crescimento',
+  ['hist-loja-kpis','hist-loja-tabela','hist-loja-por-vend','hist-loja-crescimento','hist-loja-comparativo',
     'hist-loja-evolucao','hist-loja-conciliacao','hist-realmeta','hist-anivinat',
     'hist-loja-periodo-label'].forEach(id=>document.getElementById(id)?.replaceChildren());
   const resultado=document.getElementById('hist-loja-resultado');
   if(resultado) resultado.style.display='none';
 }
 
-async function buscarHistoricoLoja(){
-  const _s055Req=window._s055HistLojaReq=(Number(window._s055HistLojaReq)||0)+1;
+async function buscarHistoricoLoja(aposSincronizar=false){
+  const _s055Req=aposSincronizar?window._s055HistLojaReq
+    : (window._s055HistLojaReq=(Number(window._s055HistLojaReq)||0)+1);
   const _s055Ctx=window._s012Capturar?.(), _s055Dados=D;
   let _s055Aguardou=false;
   const _s055LeituraValida=()=>D===_s055Dados
@@ -52593,13 +52955,29 @@ async function buscarHistoricoLoja(){
     _s074LimparResultadoHistoricoLoja();
     return;
   }
-  const vends = window._s074CandidatosVend(de,ate,lid);
-  const vendsIndividuais = vends;
-  const temDadosPeriodo = vends.some(v =>
-    (window._s074RegistrosVendVisiveis?.(v.id,de,(ate>hoje()?hoje():ate))||[]).length>0
-  ) || lojasFallback.some(loja=>Object.keys(vendasLojaHistoricas(loja)).some(d => d>=de && d<=ate && d<=hoje()));
+  const iniciouNaAba=_s055UIValida();
+  const comparar=_n018HistIntervalo('hist-loja',de,ate);
+  const fimObservado = ate > hoje() ? hoje() : ate;
+  const registrosLoja = (vends, visitar) => vends.forEach(v=>{
+    (window._s074RegistrosVendVisiveis?.(v.id,de,fimObservado)||[]).forEach(([d,r])=>{
+      const loja = window._s074RotaVendVisivel?.(v.id,d,v)?.loja;
+      if(loja && lojasFallback.includes(loja)) visitar(loja,d,r);
+    });
+  });
+  const temDadosPeriodo=({de:a,ate:b},comCrm)=>{
+    const fim=b>hoje()?hoje():b;
+    return a>fim||lojasFallback.some(loja=>{
+      if(Object.keys(vendasLojaHistoricas(loja)).some(d=>d>=a&&d<=fim)) return true;
+      if(comCrm&&Object.values(D.crm?.[loja]||{}).some(c=>
+        c?.meses?.some(m=>m>=a.slice(0,7)&&m<=fim.slice(0,7)))) return true;
+      return window._s074CandidatosVend(a,fim,loja).some(v=>
+        (window._s074RegistrosVendVisiveis?.(v.id,a,fim)||[])
+          .some(([d])=>window._s074RotaVendVisivel?.(v.id,d,v)?.loja===loja));
+    });
+  };
 
-  if(!temDadosPeriodo && window.fsCarregar){
+  if(window.fsCarregar&&(!temDadosPeriodo({de,ate},!aposSincronizar)
+      ||(!aposSincronizar&&iniciouNaAba&&comparar&&!temDadosPeriodo(comparar,true)))){
     showToast('🔄 Buscando dados do servidor...','warn');
     try{
       const leitura = {};
@@ -52624,26 +53002,38 @@ async function buscarHistoricoLoja(){
 
   if(_s055Aguardou&&!_s055UIValida()) return;
 
-  // Coletar dias no período via vendasVend
+  const detalhe=iniciouNaAba&&!aposSincronizar
+    ? _n018HistPrepararDetalhe(lojasFallback,[{de,ate},comparar],_s055Ctx,
+      ()=>_s055UIValida()&&_n018HistMesmaFaixa('hist-loja',de,ate,comparar))
+    : null;
+  if(detalhe){
+    await detalhe;
+    if(!_s055UIValida()||!_n018HistMesmaFaixa('hist-loja',de,ate,comparar)) return;
+  }
+
+  const vendsIndividuais = _n018HistCandidatosVend(de,ate,lid);
   const diasMap = {};
-  vends.forEach(v=>{
-    (window._s074RegistrosVendVisiveis?.(v.id,de,(ate>hoje()?hoje():ate))||[]).forEach(([d,r])=>{
-      if(d<de || d>ate || d>hoje()) return;
-      if(!diasMap[d]) diasMap[d]={fat:0,trans:0,aniv:0,inativ:0};
-      diasMap[d].fat    += Number(r.val   ||0);
-      diasMap[d].trans  += _vendasVendAtend(r);
-      // aniv/inativ vêm do fluxo — zerar aqui, cruzar abaixo
-      // diasMap[d].aniv/inativ preenchido pelo D.fluxo abaixo
-    });
+  const manuaisPorLoja=new Map(lojasFallback.map(loja=>[loja,new Map()]));
+  const diasComDetalhe = new Set();
+  const somarDia = (loja,d,fat,trans) => {
+    const porLoja=manuaisPorLoja.get(loja);
+    const manual=porLoja.get(d)||{fat:0,trans:0};
+    manual.fat+=Number(fat)||0;
+    manual.trans+=Number(trans)||0;
+    porLoja.set(d,manual);
+    const dia = diasMap[d] ||= {fat:0,trans:0,aniv:0,inativ:0};
+    dia.fat += Number(fat)||0;
+    dia.trans += Number(trans)||0;
+  };
+  registrosLoja(window._s074VendedorasComHistoricoVisivel?.(de,ate,lid)||vendsIndividuais,(loja,d,r)=>{
+    diasComDetalhe.add(loja+'|'+d);
+    somarDia(loja,d,r.val,_vendasVendAtend(r));
   });
-  // Fallback: dias que estão em D.vendas mas não em vendasVend
-  lojasFallback.forEach(lidRef=>{
-   Object.entries(vendasLojaHistoricas(lidRef)).forEach(([d,vd])=>{
-    if(d<de || d>ate || d>hoje()) return;
-    if(!diasMap[d] && (vd.fat||0)>0){
-      diasMap[d]={fat:vd.fat||0,trans:vd.trans||0,aniv:0,inativ:0};
-    }
-   });
+  lojasFallback.forEach(loja=>{
+    Object.entries(vendasLojaHistoricas(loja)).forEach(([d,r])=>{
+      if(d>=de && d<=fimObservado && !diasComDetalhe.has(loja+'|'+d))
+        somarDia(loja,d,r.fat,r.trans);
+    });
   });
   // [FIX] Cruzar D.fluxo para obter aniversariantes e inativos reativados
   // O fluxo é onde esses clientes são lançados (não em vendasVend)
@@ -52680,9 +53070,10 @@ async function buscarHistoricoLoja(){
   // coberto, lançamento no mês recortado, meta por metaDoMes. Falhou,
   // vale o caminho antigo — a tela nunca fica pior do que estava.
   // ══════════════════════════════════════════════════════════════════
-  let _origemKpi = 'lancamento', _metaLinhas = 0, _tmCoerenteKpi = true;
+  let _origemKpi = 'lancamento', _metaLinhas = 0, _tmCoerenteKpi = true, _linhasPer=[];
   try{
-    const _lk = window._crescLinhasLoja(lid, de, ate, {semExtra:true});
+    const _lk = window._crescLinhasLoja(lid, de, ate, {semExtra:true,exato:true});
+    _linhasPer=_lk||[];
     if(_lk && _lk.length){
       const _fat = _lk.reduce((s2,x) => s2 + (x.fat   || 0), 0);
       const _tr  = _lk.reduce((s2,x) => s2 + (x.trans || 0), 0);
@@ -52734,12 +53125,48 @@ async function buscarHistoricoLoja(){
   </div>`).join('');
 
   // Tabela dia a dia
+  const fatosTabela=new Map();
+  const mensais=[];
+  const somarTabela=(dia,fat,trans,fonte)=>{
+    const r=fatosTabela.get(dia)||{fat:0,trans:0,fontes:new Set()};
+    r.fat+=fat||0;
+    r.trans+=trans||0;
+    if(fonte) r.fontes.add(fonte);
+    fatosTabela.set(dia,r);
+  };
+  for(const linha of _linhasPer){
+    for(const {loja,dias,segmentos,fat,atend} of linha.diasN018||[]){
+      if(dias){
+        dias.forEach(d=>somarTabela(d.data,d.fat,d.atend,d.fonte));
+      }else{
+        const mensal=segmentos.find(x=>['crm','historico','periodo'].includes(x.fonte));
+        if(mensal){
+          mensais.push({dia:linha.mes+'-99',mes:linha.mes,loja,fat,trans:atend,fonte:mensal.fonte,tm:mensal.pares?.tm});
+        }else{
+          for(const [d,r] of manuaisPorLoja.get(loja)||[]){
+            if(d.startsWith(linha.mes)) somarTabela(d,r.fat,r.trans,'lancamento');
+          }
+        }
+      }
+    }
+  }
+  const linhasTabela=[...fatosTabela].map(([dia,r])=>({dia,...r})).concat(mensais)
+    .sort((a,b)=>b.dia.localeCompare(a.dia));
   const tab = document.getElementById('hist-loja-tabela');
-  if(tab) tab.innerHTML = dias.length
+  if(tab) tab.innerHTML = linhasTabela.length
     ? `<div style="overflow-x:auto"><table class="dtable" style="font-size:12px">
         <thead><tr><th>Data</th><th>Faturamento</th><th>% Meta Dia</th><th>TM Médio</th><th>Atend.</th><th>Aniv.</th><th>Inativos</th><th style="width:70px"></th></tr></thead>
-        <tbody>${dias.sort((a,b)=>b.localeCompare(a)).map(d=>{
-          const r=diasMap[d];
+        <tbody>${linhasTabela.map(r=>{
+          const d=r.dia;
+          if(r.mes){
+            const fonte=r.fonte==='crm'?window._histFonteTag('crm'):'<small>HISTÓRICO</small>';
+            const loja=lid?'':' · '+_n001EscHtml(LOJAS.find(l=>l.id===r.loja)?.nome||r.loja);
+            return `<tr><td>${r.mes.split('-').reverse().join('/')}${loja} ${fonte}</td>
+              <td>${fmt(r.fat)}</td><td>—</td><td>${r.tm&&r.trans>0?fmt(r.fat/r.trans):'—'}</td>
+              <td>${r.trans}</td><td>—</td><td>—</td><td></td></tr>`;
+          }
+          const fonte=r.fontes?.size>1?'misto':r.fontes?.values().next().value;
+          const manual=lid&&manuaisPorLoja.get(lid)?.has(d);
           const tm2=r.trans>0?r.fat/r.trans:null;
           const dFmt=d.split('-').reverse().join('/');
           const isHj=d===hoje();
@@ -52749,16 +53176,16 @@ async function buscarHistoricoLoja(){
           const pctDia = mDia>0 ? r.fat/mDia*100 : 0;
           const corPct = pctDia>=100?'var(--verde)':pctDia>=70?'var(--ouro)':pctDia>0?'var(--verm)':'var(--muted)';
           return `<tr style="${isHj?'background:rgba(201,168,76,.05)':''}">
-            <td style="font-weight:${isHj?700:400};color:${isHj?'var(--ouro)':'var(--texto)'}">${dFmt}${isHj?' <span style="font-size:9px;color:var(--ouro)">HOJE</span>':''}</td>
+            <td style="font-weight:${isHj?700:400};color:${isHj?'var(--ouro)':'var(--texto)'}">${dFmt}${isHj?' <span style="font-size:9px;color:var(--ouro)">HOJE</span>':''} ${window._histFonteTag(fonte)}</td>
             <td style="color:var(--verde);font-weight:600">${fmt(_fatLancamento(r))}</td>
             <td style="color:${corPct};font-weight:700">${mDia>0?pctDia.toFixed(0)+'%':'—'}</td>
             <td style="color:var(--azul)">${tm2===null?'—':fmt(tm2)}</td>
             <td>${r.trans}</td>
-            <td>${r.aniv}</td>
-            <td>${r.inativ}</td>
-            <td style="white-space:nowrap">
+            <td>${diasMap[d]?.aniv??0}</td>
+            <td>${diasMap[d]?.inativ??0}</td>
+            <td style="white-space:nowrap">${manual?`
               <button onclick="editarLanc('${lid}','${d}')" title="Editar" style="background:none;border:none;cursor:pointer;font-size:14px;padding:2px 4px">✏️</button>
-              <button onclick="excluirLancDia('${lid}','${d}',this)" title="Excluir" style="background:none;border:none;cursor:pointer;font-size:14px;padding:2px 4px">🗑️</button>
+              <button onclick="excluirLancDia('${lid}','${d}',this)" title="Excluir" style="background:none;border:none;cursor:pointer;font-size:14px;padding:2px 4px">🗑️</button>`:''}
             </td>
           </tr>`;
         }).join('')}</tbody>
@@ -52769,16 +53196,15 @@ async function buscarHistoricoLoja(){
   const pv = document.getElementById('hist-loja-por-vend');
   if(pv){
     const vendsData = vendsIndividuais.map(v=>{
-      let fat2=0,trans2=0,aniv2=0,inativ2=0;
-      (window._s074RegistrosVendVisiveis?.(v.id,de,(ate>hoje()?hoje():ate))||[]).forEach(([d,r])=>{
-        if(d<de||d>ate||d>hoje()||(lid&&window._s074RotaVendVisivel?.(v.id,d,v)?.loja!==lid)) return;
-        fat2+=Number(r.val||0); trans2+=_vendasVendAtend(r);
-        aniv2+=Number(r.aniv||0); inativ2+=Number(r.inativ||0);
-      });
-      const tm2=trans2>0?fat2/trans2:null;
-      const metaV=window.lojaVisivel?.(v.loja)?valorIdealPeriodoPorMes(m => window.metaVendDoMes(v.id, m) || 0, de, ate, v.loja):null;
-      return {...v,fat:fat2,trans:trans2,aniv:aniv2,inativ:inativ2,tm:tm2,ideal:metaV};
-    }).filter(v=>v.fat>0).sort((a,b)=>b.fat-a.fat);
+      const linhas=window._crescLinhasVend(v.id,de,ate,{semExtra:true,exato:true,loja:lid});
+      const soma=campo=>linhas.reduce((s,l)=>s+(l[campo]||0),0);
+      const fat=soma('fat'), trans=soma('trans');
+      const tm=trans>0&&linhas.every(l=>l.cobertura?.pares?.tm===true)?fat/trans:null;
+      const fonte=linhas.some(l=>l.fonte==='misto')||new Set(linhas.map(l=>l.fonte).filter(Boolean)).size>1
+        ? 'misto' : linhas.find(l=>l.fonte)?.fonte;
+      return {...v,fat,trans,aniv:soma('aniv'),inativ:soma('inativ'),tm,fonte,
+        ideal:window.lojaVisivel?.(v.loja)?soma('meta'):null};
+    }).filter(v=>v.fonte).sort((a,b)=>b.fat-a.fat);
 
     pv.innerHTML = vendsData.length
       ? `<div style="overflow-x:auto"><table class="dtable" style="font-size:12px">
@@ -52787,7 +53213,7 @@ async function buscarHistoricoLoja(){
             const gap=v.fat-v.ideal; const cg=gap>=0?'var(--verde)':'var(--verm)';
             return `<tr>
               <td style="text-align:center">${['🥇','🥈','🥉'][i]||i+1}</td>
-              <td><strong>${v.nome}</strong></td>
+              <td><strong>${v.nome}</strong> ${window._histFonteTag(v.fonte)}</td>
               <td style="color:var(--verde);font-weight:600">${fmt(v.fat)}</td>
               <td style="color:${v.ideal===null?'var(--muted)':cg}">${v.ideal===null?'—':fmt(v.ideal)+(' <span style="font-size:10px">('+(gap>=0?'+':'')+fmt(gap)+')</span>')}</td>
               <td style="color:var(--azul)">${v.tm===null?'—':fmt(v.tm)}</td>
@@ -52913,7 +53339,7 @@ async function buscarHistoricoLoja(){
     // se a apuração nova falhar, o bloco cai no caminho antigo em vez de
     // sumir da tela.
     let _linhasCresc = null;
-    try{ _linhasCresc = window._crescLinhasLoja(lid, de, ate); }
+    try{ _linhasCresc = window._crescLinhasLoja(lid, de, ate,{exato:true}); }
     catch(e){ console.warn('[R140] linhas de crescimento (loja):', e.message); }
     crescEl.innerHTML = calcCrescimento(diasMap, null, _metasPorMes, _linhasCresc);
   }
@@ -52922,13 +53348,15 @@ async function buscarHistoricoLoja(){
   // Em try/catch: se este bloco novo falhar, o resto do Histórico — que
   // funcionava antes dele — continua na tela.
   try{
-    window.renderHistRealMeta(de, ate, lid);
+    window.renderHistRealMeta(de, ate, lid, {exato:true});
   }catch(e){
     console.warn('[R138] realizado x meta:', e.message);
     const _rm = document.getElementById('hist-realmeta');
     if(_rm) _rm.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:14px;text-align:center">Não foi possível montar o quadro: '+e.message+'</div>';
   }
 
+  _n018HistComparativo('hist-loja',de,ate,
+    (a,b)=>window._crescLinhasLoja(lid,a,b,{semExtra:true,exato:true,incluirSemDados:true}),lojasFallback);
   document.getElementById('hist-loja-resultado').style.display='';
 }
 
@@ -53077,7 +53505,7 @@ window._histFluxoAnivInat = function(de, ate, lid){
 };
 
 /** Uma linha de Realizado × Meta por LOJA. */
-window._histRealMetaLojas = function(de, ate, lid){
+window._histRealMetaLojas = function(de, ate, lid, opts){
   if(lid && !window.lojaVisivel?.(lid)) return [];
   const lojas = lid ? [lid] : (typeof LOJAS !== 'undefined' ? LOJAS.map(l => l.id) : []);
   const meses = window._histMesesPeriodo(de, ate);
@@ -53088,6 +53516,19 @@ window._histRealMetaLojas = function(de, ate, lid){
     let anivL = 0, inatL = 0;
     let usouCrm = false, usouLanc = false;
     meses.forEach(mes => {
+      if(opts?.exato){
+        const fim=mes+'-'+String(new Date(Number(mes.slice(0,4)),Number(mes.slice(5,7)),0).getDate()).padStart(2,'0');
+        const a=de>mes+'-01'?de:mes+'-01', b=ate<fim?ate:fim;
+        const p=_n018HistLojaMes(l,mes,a,b);
+        const fontes=p.cobertura.segmentos.map(s=>s.fonte);
+        usouCrm ||= fontes.includes('crm')||fontes.includes('misto');
+        usouLanc ||= fontes.some(f=>['diario','lancamento-diario','lancamento','misto'].includes(f));
+        real+=p.fat; atend+=p.atend; itens+=p.itens;
+        const lc=window._histLancLoja(l,a,b);
+        anivL+=lc.aniv; inatL+=lc.inativ;
+        meta+=(metaDoMes(l,mes).valor||0)*window._histFracaoMes(mes,de,ate,l);
+        return;
+      }
       const inteiro = window._mesInteiroNoPeriodo(mes, de, ate);
       // [R160] pelo portão do mês: no corrente, o lançamento manda
       const crm = inteiro && typeof window.crmDoMesPreferido === 'function' ? window.crmDoMesPreferido(l, mes) : null;
@@ -53126,9 +53567,9 @@ window._histRealMetaLojas = function(de, ate, lid){
 };
 
 /** Uma linha de Realizado × Meta por VENDEDOR(A). */
-window._histRealMetaVends = function(de, ate, lid, incluirSemTotais){
+window._histRealMetaVends = function(de, ate, lid, incluirSemTotais, opts){
   if(lid && !window.lojaVisivel?.(lid)) return [];
-  const vends = window._s074CandidatosVend(de,ate,lid||null);
+  const vends = opts?.exato?_n018HistCandidatosVend(de,ate,lid):window._s074CandidatosVend(de,ate,lid||null);
   const meses = window._histMesesPeriodo(de, ate);
   const fluxo = window._histFluxoAnivInat(de, ate, lid);
 
@@ -53137,7 +53578,14 @@ window._histRealMetaVends = function(de, ate, lid, incluirSemTotais){
     let real = 0, atend = 0, itens = 0, meta = 0;
     let anivL = 0, inatL = 0;
     let usouCrm = false, usouLanc = false;
-    meses.forEach(mes => {
+    if(opts?.exato){
+      const linhas=window._crescLinhasVend(v.id,de,ate,{semExtra:true,exato:true,loja:lid});
+      const total=campo=>linhas.reduce((s,l)=>s+(l[campo]||0),0);
+      real=total('fat'); atend=total('trans'); itens=total('itens'); meta=total('meta');
+      anivL=total('aniv'); inatL=total('inativ');
+      usouCrm=linhas.some(l=>l.fonte==='crm'||l.fonte==='misto');
+      usouLanc=linhas.some(l=>l.fonte==='lancamento'||l.fonte==='misto');
+    }else meses.forEach(mes => {
       const inteiro = window._mesInteiroNoPeriodo(mes, de, ate);
       const c = inteiro
         ? window._s007RegistroCrmVendMes(v.id, mes, _vale, false, lid||null)
@@ -53192,13 +53640,13 @@ window._histFonteTag = function(f){
 
 window._histRealMetaDados = null;   // guardado para a exportação
 
-window.renderHistRealMeta = function(de, ate, lid){
+window.renderHistRealMeta = function(de, ate, lid, opts){
   const el = document.getElementById('hist-realmeta');
   const elAI = document.getElementById('hist-anivinat');
   if(!el) return;
 
-  const lojas = window._histRealMetaLojas(de, ate, lid);
-  const vends = window._histRealMetaVends(de, ate, lid);
+  const lojas = window._histRealMetaLojas(de, ate, lid, opts);
+  const vends = window._histRealMetaVends(de, ate, lid, false, opts);
   const fluxo = window._histFluxoAnivInat(de, ate, lid);
   window._histRealMetaDados = {de, ate, lid, lojas, vends, fluxo, geradoEm: Date.now()};
 
@@ -53546,8 +53994,8 @@ window.histRealMetaPDF = function(){
     + '<table><tbody><tr><td>Aniversariantes</td><td class="n">' + d.fluxo.aniv + '</td></tr>'
     + '<tr><td>Inativos</td><td class="n">' + d.fluxo.inativ + '</td></tr>'
     + '<tr><td>Valor gerado</td><td class="n">' + fmt(d.fluxo.valor) + '</td></tr></tbody></table>'
-    + '<div class="nota">Fonte do realizado: mês fechado dentro do período vem da planilha importada no CRM; '
-    + 'mês parcial vem do lançamento diário. A meta do período considera, em cada loja, as datas abertas '
+    + '<div class="nota">Consulte a coluna Fonte para identificar planilha CRM, lançamentos ou combinação. '
+    + 'A meta do período considera, em cada loja, as datas abertas '
     + 'do seu calendário no recorte; dias fechados contribuem zero.</div>'
     + '<div class="footer">Avatim / MonAris Sales Control — gerado em '
     + new Date(d.geradoEm).toLocaleString('pt-BR') + '</div>'
@@ -53556,8 +54004,9 @@ window.histRealMetaPDF = function(){
   win.document.close();
 };
 
-async function buscarHistoricoVend(){
-  const _s055Req=window._s055HistVendReq=(Number(window._s055HistVendReq)||0)+1;
+async function buscarHistoricoVend(aposSincronizar=false){
+  const _s055Req=aposSincronizar?window._s055HistVendReq
+    : (window._s055HistVendReq=(Number(window._s055HistVendReq)||0)+1);
   const _s055Ctx=window._s012Capturar?.(), _s055Dados=D;
   let _s055Aguardou=false;
   const _s074LojasInicio=LOJAS.map(l=>l.id).join('|');
@@ -53569,6 +54018,8 @@ async function buscarHistoricoVend(){
   const de     = document.getElementById('hist-pg-de')?.value;
   const ate    = document.getElementById('hist-pg-ate')?.value;
   if(!vendId || !de || !ate){ showToast('Selecione vendedor(a) e período','err'); return; }
+
+  if(de > ate){ showToast('Data inicial deve ser anterior à final.','err'); return; }
 
   const v = D.vendedoras.find(v2=>v2.id===vendId);
   if(!v){ showToast('Vendedor(a) não encontrada','err'); return; }
@@ -53595,9 +54046,19 @@ async function buscarHistoricoVend(){
     &&!_s055Arquivada();
 
   // Se não há dados locais para o período, buscar do Firebase
-  const vdCheck = Object.fromEntries(window._s074RegistrosVendVisiveis(vendId,de,ate));
-  const temDados = Object.keys(vdCheck).some(d => d>=de && d<=ate && d<=hoje());
-  if(!temDados && window.fsCarregar){
+  const iniciouNaAba=_s055UIValida();
+  const comparar=_n018HistIntervalo('hist-pg',de,ate);
+  const lojas=LOJAS.map(l=>l.id).filter(l=>isAdmin()||l===lojaId());
+  const lerLancamentos = (a,b) => Object.fromEntries(window._s074RegistrosVendVisiveis(vendId,a,b)
+    .filter(([d])=>isAdmin()||window._s074RotaVendVisivel?.(vendId,d,v)?.loja===lojaId()));
+  const temDados=({de:a,ate:b},comCrm)=>{
+    const fim=b>hoje()?hoje():b;
+    return a>fim||Object.keys(lerLancamentos(a,fim)).length>0||(comCrm&&lojas.some(loja=>
+      window._crmNomesVinculadosVend?.(vendId,loja)?.size&&Object.values(D.crm?.[loja]||{})
+        .some(c=>c?.meses?.some(m=>m>=a.slice(0,7)&&m<=fim.slice(0,7)))));
+  };
+  if(window.fsCarregar&&(!temDados({de,ate},!aposSincronizar)
+      ||(!aposSincronizar&&iniciouNaAba&&comparar&&!temDados(comparar,true)))){
     showToast('🔄 Buscando dados do servidor...','warn');
     try{
       const leitura = {};
@@ -53626,7 +54087,15 @@ async function buscarHistoricoVend(){
     _s055LimparSeArquivada();
     return;
   }
-  const vd = Object.fromEntries(window._s074RegistrosVendVisiveis(vendId,de,ate));
+  const detalhe=iniciouNaAba&&!aposSincronizar
+    ? _n018HistPrepararDetalhe(lojas,[{de,ate},comparar],_s055Ctx,
+      ()=>_s055UIValida()&&_n018HistMesmaFaixa('hist-pg',de,ate,comparar))
+    : null;
+  if(detalhe){
+    await detalhe;
+    if(!_s055UIValida()||!_n018HistMesmaFaixa('hist-pg',de,ate,comparar)) return;
+  }
+  const vd = lerLancamentos(de,ate);
 
   const dias = Object.keys(vd).filter(d=>d>=de && d<=ate && d<=hoje()).sort();
   let fatTotal=0, transTotal=0, anivTotal=0, inativTotal=0;
@@ -53643,7 +54112,7 @@ async function buscarHistoricoVend(){
   let _origemKpiV = 'lancamento';
   let _linhasPer = [];
   try{
-    const _lv = window._crescLinhasVend(vendId, de, ate, {semExtra:true});
+    const _lv = window._crescLinhasVend(vendId, de, ate, {semExtra:true,exato:true});
     _linhasPer = _lv || [];
     if(_lv && _lv.length){
       const _f = _lv.reduce((s2,x) => s2 + (x.fat   || 0), 0);
@@ -53652,7 +54121,7 @@ async function buscarHistoricoVend(){
         fatTotal   = _f;
         transTotal = _t;
         _origemKpiV = _lv.every(x => x.fonte === 'crm') ? 'crm'
-                    : _lv.some(x => x.fonte === 'crm')  ? 'misto' : 'lancamento';
+                    : _lv.some(x => x.fonte === 'crm' || x.fonte === 'misto') ? 'misto' : 'lancamento';
       }
     }
   }catch(e){ console.warn('[R143] KPIs do histórico (vendedor(a)) pelo CRM:', e.message); }
@@ -53696,8 +54165,8 @@ async function buscarHistoricoVend(){
       // A conciliação exibe o mês CRM inteiro e marca janelas parciais;
       // nunca rateia linhas mensais nem atribui o passado à loja atual.
       const completo = window._mesInteiroNoPeriodo(mes, de, ate);
-      const reg = (completo && window._s007RegistroCrmVendMes(v.id, mes))
-        || window._s007RegistroCrmVendMes(v.id, mes, null, true);
+      const reg = (completo && window._s007RegistroCrmVendMes(v.id, mes, null, false, isAdmin()?null:lojaId()))
+        || window._s007RegistroCrmVendMes(v.id, mes, null, true, isAdmin()?null:lojaId());
       if(reg) crmMes.set(mes, reg);
     });
     const conciliacao=document.getElementById('hist-pg-conciliacao');
@@ -53711,15 +54180,19 @@ async function buscarHistoricoVend(){
     if(_ce2) _ce2.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:14px;text-align:center">Não foi possível montar a conciliação: '+e.message+'</div>';
   }
 
-  // [R160] Mês que a planilha do CRM cobre vira UMA linha, com o total
-  // dele: é o número que o resto do sistema usa para aquele mês. Listar
-  // também os dias lançados mostraria o mesmo mês duas vezes, com dois
-  // valores. Os dias continuam no lançamento — só não entram nesta tabela.
   const _mesesPlan = new Map();
-  _linhasPer.forEach(x => { if(x.fonte === 'crm') _mesesPlan.set(x.mes, x); });
-  const _linhasTab = dias.filter(d => !_mesesPlan.has(d.slice(0,7))).map(d => ({chave: d, dia: d}))
-    .concat([..._mesesPlan.values()].map(x => ({chave: x.mes + '-99', plan: x})))
-    .sort((a,b) => a.chave < b.chave ? 1 : a.chave > b.chave ? -1 : 0);
+  const _diasMix = new Map();
+  _linhasPer.forEach(x => {
+    if(x.diasN018) x.diasN018.forEach(d=>_diasMix.set(d.data,d));
+    else if(x.fonte==='crm') _mesesPlan.set(x.mes,x);
+  });
+  const _linhasTab = [...new Set([...dias,..._diasMix.keys()])]
+    .filter(d => !_mesesPlan.has(d.slice(0,7)))
+    .map(d => ({chave:d,dia:d,crm:_diasMix.get(d)?.fonte==='crm'?_diasMix.get(d):null}))
+    .concat([..._mesesPlan.values()].map(x => ({chave:x.mes+'-99',plan:x})))
+    .sort((a,b)=>b.chave.localeCompare(a.chave));
+  const periodo=document.getElementById('hist-pg-periodo-label');
+  if(periodo) periodo.textContent=brData(de)+(de===ate?'':' a '+brData(ate));
   const tab = document.getElementById('hist-pg-tabela');
   if(tab) tab.innerHTML = _linhasTab.length
     ? `<div style="overflow-x:auto"><table class="dtable" style="font-size:12px">
@@ -53740,7 +54213,17 @@ async function buscarHistoricoVend(){
           </tr>`;
           }
           const d=it.dia;
-          const r=vd[d];
+          const r=vd[d]||{};
+          const acoes=vd[d]?`<td style="white-space:nowrap">
+            <button onclick="editarLancVend('${vendId}','${d}')" title="Editar" style="background:none;border:none;cursor:pointer;font-size:14px;padding:2px 4px">✏️</button>
+            <button onclick="excluirLancVend('${vendId}','${d}',this)" title="Excluir" style="background:none;border:none;cursor:pointer;font-size:14px;padding:2px 4px">🗑️</button>
+          </td>`:'<td></td>';
+          if(it.crm){
+            const c=it.crm;
+            return `<tr><td>${brData(d)} ${window._histFonteTag('crm')}</td>
+              <td>${fmt(c.fat)}</td><td>${c.atend>0?fmt(c.fat/c.atend):'—'}</td><td>${c.atend}</td>
+              <td>${r.aniv??'—'}</td><td>${r.inativ??'—'}</td>${acoes}</tr>`;
+          }
           const fat2=Number(r.val||0);
           const trans2=_vendasVendAtend(r);
           const tm2=trans2>0?fat2/trans2:null;
@@ -53752,10 +54235,7 @@ async function buscarHistoricoVend(){
             <td>${trans2}</td>
             <td>${r.aniv||0}</td>
             <td>${r.inativ||0}</td>
-            <td style="white-space:nowrap">
-              <button onclick="editarLancVend('${vendId}','${d}')" title="Editar" style="background:none;border:none;cursor:pointer;font-size:14px;padding:2px 4px">✏️</button>
-              <button onclick="excluirLancVend('${vendId}','${d}',this)" title="Excluir" style="background:none;border:none;cursor:pointer;font-size:14px;padding:2px 4px">🗑️</button>
-            </td>
+            ${acoes}
           </tr>`;
         }).join('')}</tbody>
       </table></div>`
@@ -53769,11 +54249,12 @@ async function buscarHistoricoVend(){
     // [R140] Aqui nem meta era passada: a coluna "% Meta" desta aba mostrava
     // "—" em toda linha, para qualquer vendedor(a), sempre.
     let _linhasCrescV = null;
-    try{ _linhasCrescV = window._crescLinhasVend(vendId, de, ate); }
+    try{ _linhasCrescV = window._crescLinhasVend(vendId, de, ate, {exato:true}); }
     catch(e){ console.warn('[R140] linhas de crescimento (vendedor(a)):', e.message); }
     crescEl2.innerHTML = calcCrescimento(mapVend, null, null, _linhasCrescV);
   }
 
+  _n018HistComparativo('hist-pg',de,ate,(a,b)=>window._crescLinhasVend(vendId,a,b,{semExtra:true,exato:true,incluirSemDados:true}));
   document.getElementById('hist-pg-resultado').style.display='';
 }
 
@@ -53801,6 +54282,8 @@ function exportarHistoricoPDF(){
   const pvend = lojaAtivo ? (document.getElementById('hist-loja-por-vend')?.innerHTML || '') : '';
   const conc  = document.getElementById(lojaAtivo ? 'hist-loja-conciliacao' : 'hist-pg-conciliacao')?.innerHTML || '';
   const evol  = lojaAtivo ? (document.getElementById('hist-loja-evolucao')?.innerHTML || '') : '';
+
+  const comp = document.getElementById(lojaAtivo ? 'hist-loja-comparativo' : 'hist-pg-comparativo')?.innerHTML || '';
 
   const win = window.open('', '_blank', 'width=960,height=700');
   win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head>
@@ -53830,7 +54313,8 @@ tr:nth-child(even) td{background:#fafaf7}
 <div class="periodo">${lbl || 'Período não especificado'}</div>
 <div class="kpis">${_kpisParaPDF(kpis)}</div>
 ${evol && evol.indexOf('<table')>=0 ? '<h2>Evolução dos indicadores — mês a mês</h2><div>' + _tabelaParaPDF(evol) + '</div>' : ''}
-${tab ? '<h2>Lançamentos dia a dia</h2><div>' + _tabelaParaPDF(tab) + '</div>' : ''}
+${comp && comp.includes('<table') ? '<h2>Intervalos comparados</h2><div>' + _tabelaParaPDF(comp) + '</div>' : ''}
+${tab ? '<h2>Resultado do período</h2><div>' + _tabelaParaPDF(tab) + '</div>' : ''}
 ${pvend ? '<h2>Desempenho por vendedor(a)</h2><div>' + _tabelaParaPDF(pvend) + '</div>' : ''}
 ${conc && conc.indexOf('<table')>=0 ? '<h2>Conciliação — Lançado × CRM Clientes</h2><div>' + _tabelaParaPDF(conc) + '</div>' : ''}
 <div class="footer">MonAris Sales Control · Gerado em ${new Date().toLocaleString('pt-BR')}</div>
@@ -54726,7 +55210,7 @@ function _acompRotuloCobertura(cobertura){
   const partes=(cobertura.segmentos||[]).map(s=>{
     const periodo=s.dataIni===s.dataFim?brData(s.dataIni):`${brData(s.dataIni)} a ${brData(s.dataFim)}`;
     const nomesMetricas={fat:'faturamento',atend:'atendimentos',itens:'itens'};
-    const nomesFontes={crm:'CRM','historico-mensal':'histórico mensal','historico-periodo':'histórico do período','lancamento-diario':'lançamento diário'};
+    const nomesFontes={crm:'CRM',misto:'CRM e lançamento diário','historico-mensal':'histórico mensal','historico-periodo':'histórico do período','lancamento-diario':'lançamento diário'};
     const metricas=Object.entries(s.metricas||{}).map(([campo,estado])=>{
       const fonte=nomesFontes[s.fontes?.[campo]];
       return (nomesMetricas[campo]||campo)+': '+textoEstado(estado)+(fonte?' via '+fonte:'');
@@ -54813,6 +55297,18 @@ window._periodoConsolidado = function(lid, dataIni, dataFim, opcoes={}){
     const ini = m + '-01';
     const fim = m + '-' + String(new Date(y, mm, 0).getDate()).padStart(2,'0');
     const mesAtualComparado=opcoes.comparativoRelatorio&&m===hoje().slice(0,7);
+    if(opcoes.combinarDatasImportadas&&_n018HistPlanilha(lid,m)){
+      const de=dataIni>ini?dataIni:ini, ate=dataFim<fim?dataFim:fim;
+      const combinado=_n018HistLojaMes(lid,m,de,ate);
+      if(combinado?.diasN018?.some(d=>d.fonte==='crm')){
+        out.fat+=combinado.fat;
+        out.atend+=combinado.atend;
+        out.itens+=combinado.itens;
+        out.cobertura.segmentos.push(...combinado.cobertura.segmentos);
+        m=window._mesMenos(m,-1);
+        continue;
+      }
+    }
     if(dataIni <= ini && dataFim >= fim&&!mesAtualComparado){
       // mês inteiro: a regra de sempre decide a fonte
       const opcoesLeitura={...opcoes,acompanharCobertura:opcoes.preservarZeroExplicito===true};
@@ -56936,14 +57432,18 @@ function _relTextoIntervalo(p, indice){
 }
 window._relSetModoPeriodo = function(aba, indice, modo){
   if(!['mensal','anual'].includes(aba)||!['meses','dias'].includes(modo)) return;
-  const p=_relEstadoIntervalos(aba).periodos[Number(indice)];
-  if(!p) return;
-  if(modo==='dias'&&p.dataInicio===undefined){
-    const base=/^\d{4}-(0[1-9]|1[0-2])$/.test(p.inicio)?p.inicio:_relRef(aba);
-    p.dataInicio=base+'-01';
-    p.dataFim=p.dataInicio;
+  const periodos=_relEstadoIntervalos(aba).periodos;
+  const selecionados=indice===null?periodos.slice(0,2):[periodos[Number(indice)]];
+  for(const p of selecionados){
+    if(!p) continue;
+    if(modo==='dias'&&p.dataInicio===undefined){
+      const mes=aba==='anual'?p.fim:p.inicio;
+      const base=/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)?mes:_relRef(aba);
+      p.dataInicio=base+'-01';
+      p.dataFim=p.dataInicio;
+    }
+    p.modo=modo;
   }
-  p.modo=modo;
   renderRelatorios();
 };
 window._relSetPeriodo = function(aba, indice, campo, valor){
@@ -56953,7 +57453,7 @@ window._relSetPeriodo = function(aba, indice, campo, valor){
   const p=est.periodos[i];
   const alvo=p.modo==='dias'?(campo==='inicio'?'dataInicio':'dataFim'):campo;
   p[alvo] = String(valor||'');
-  renderRelatorios();
+  renderRelatorios(p.modo==='dias');
 };
 window._relAdicionarPeriodo = function(aba){
   if(!['mensal','anual'].includes(aba)) return;
@@ -56986,8 +57486,14 @@ function _relEscopoDetalhe(aba){
 function _relParesDetalhe({ctx,lojas,periodos}){
   const alvo=new Map();
   const atual=hoje().slice(0,7);
-  for(const p of periodos){
-    const info=_relInfoIntervalo(p);
+  const intervalos=periodos.map(p=>_relInfoIntervalo(p));
+  if(periodos[0].modo==='dias'&&periodos[1]?.modo!=='dias'){
+    const anterior=_relDatasDiaADia(periodos)?.anterior;
+    if(anterior) intervalos.push(_relInfoIntervalo({
+      modo:'dias',dataInicio:anterior.inicio,dataFim:anterior.fim
+    }));
+  }
+  for(const info of intervalos){
     if(info.modo!=='dias'||info.erro) continue;
     for(const mes of new Set([info.meses[0],info.meses.at(-1)])){
       if(mes>=atual||window._mesInteiroNoPeriodo(mes,info.inicio,info.fim)) continue;
@@ -56995,7 +57501,8 @@ function _relParesDetalhe({ctx,lojas,periodos}){
         const ano=mes.slice(0,4), chave=lid+'|'+ano;
         if(alvo.has(chave)||(info.fim.slice(0,7)<atual&&_acompSnapshotIntervaloExato(lid,info.inicio,info.fim))) continue;
         const cubo=_relBaseCrmDias(lid,mes);
-        if(cubo&&!window.crmDetalheDisponivelNoCubo(ctx,lid,ano)) alvo.set(chave,{lid,ano,cubo});
+        if(cubo&&!_n018HistPlanilha(lid,mes)&&!window.crmDetalheDisponivelNoCubo(ctx,lid,ano))
+          alvo.set(chave,{lid,ano,cubo});
       }
     }
   }
@@ -57052,8 +57559,8 @@ function _relBarraIntervalos(aba){
     const inicio=dias?p.dataInicio:p.inicio, fim=dias?p.dataFim:p.fim;
     const valorIni=validar(inicio)?inicio:'', valorFim=validar(fim)?fim:'';
     const status = info.erro
-      ? '<div style="font-size:10px;color:var(--verm);margin-top:5px">'+info.erro+'</div>'
-      : '<div style="font-size:10px;color:var(--muted);margin-top:5px">'+_relDuracaoIntervalo(info)+' no intervalo</div>';
+      ? '<div data-rel-intervalo-status style="font-size:10px;color:var(--verm);margin-top:5px">'+info.erro+'</div>'
+      : '<div data-rel-intervalo-status style="font-size:10px;color:var(--muted);margin-top:5px">'+_relDuracaoIntervalo(info)+' no intervalo</div>';
     return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--borda)">'
       + '<strong style="font-size:11px;min-width:86px">Período '+(i+1)+'</strong>'
       + '<label style="font-size:10px;color:var(--muted)">Unidade <select id="rel-per-modo-'+aba+'-'+i+'" aria-label="Unidade do período '+(i+1)+'" onchange="window._relSetModoPeriodo(\''+aba+'\','+i+',this.value)" style="'+estilo+'">'
@@ -57065,19 +57572,22 @@ function _relBarraIntervalos(aba){
   }).join('');
   const opcoes = periodos.map((p,i)=>'<option value="'+i+'"'+(i===est.referenciaPeriodo?' selected':'')+'>'+_relTextoIntervalo(p,i)+'</option>').join('');
   const infoBase = _relInfoIntervalo(periodos[est.referenciaPeriodo]);
-  return '<div class="sc" style="margin-bottom:12px;padding:12px 14px">'
+  return '<div class="sc" id="rel-intervalos" style="margin-bottom:12px;padding:12px 14px">'
     + '<div class="st">Intervalos comparados</div>'
     + '<div class="no-print">'
     + '<div style="font-size:11px;color:var(--muted);margin:5px 0 8px">Início e fim são incluídos. Os totais correspondem às datas ou aos meses inteiros selecionados.</div>'
+    + (!periodos.slice(0,2).every(p=>p.modo==='dias')
+      ? '<button type="button" class="btn-s" id="rel-comparar-datas-'+aba+'" onclick="window._relSetModoPeriodo(\''+aba+'\',null,\'dias\')">Comparar por datas</button> ' : '')
+    + '<a href="#rel-dia-a-dia" style="font-size:11px;color:var(--azul)">Ver comparação do Histórico · Dia a dia</a> '
     + (aba==='anual'?'<a href="#rel-ano-equivalente" style="font-size:11px;color:var(--azul)">Ver o Período 1 comparado ao ano anterior</a>':'')
-    + campos + _relControleDetalheCrm(aba)
+    + campos + '<div data-rel-intervalo-status>'+_relControleDetalheCrm(aba)+'</div>'
     + (periodos.some(p=>p.modo==='dias')?'<div style="font-size:10px;color:var(--muted);margin-top:6px">Δ — indica variação indisponível. Meses inteiros e dias podem ser exibidos lado a lado.</div>':'')
     + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">'
     + '<button type="button" class="btn-s" id="rel-adicionar-'+aba+'" onclick="window._relAdicionarPeriodo(\''+aba+'\')" style="font-size:11px">＋ Adicionar período</button>'
     + '<label style="font-size:11px;color:var(--muted)">Período de referência '
-    + '<select id="rel-referencia-'+aba+'" aria-label="Período de referência" onchange="window._relSetReferenciaPeriodo(\''+aba+'\',this.value)" style="'+estilo+'">'+opcoes+'</select></label>'
+    + '<select data-rel-intervalo-status id="rel-referencia-'+aba+'" aria-label="Período de referência" onchange="window._relSetReferenciaPeriodo(\''+aba+'\',this.value)" style="'+estilo+'">'+opcoes+'</select></label>'
     + '</div></div>'
-    + '<div style="font-size:10px;color:'+(infoBase.erro?'var(--verm)':'var(--muted)')+';margin-top:6px">'
+    + '<div data-rel-intervalo-status style="font-size:10px;color:'+(infoBase.erro?'var(--verm)':'var(--muted)')+';margin-top:6px">'
     + (infoBase.erro ? 'A referência precisa ter um intervalo válido.' : 'Período de referência: '+_relTextoIntervalo(periodos[est.referenciaPeriodo],est.referenciaPeriodo)+'.')
     + '</div></div>';
 }
@@ -57096,7 +57606,7 @@ function _relSomarIntervaloLoja(lid, aba, p){
           fontes:{fat:'historico-periodo',atend:'historico-periodo',itens:'historico-periodo'}}]}
     } : window._periodoConsolidado(lid,info.inicio,info.fim,{
       historicoLojaExato:true,preservarZeroExplicito:true,contagensInformadas:true,
-      crmDias:ctx,comparativoRelatorio:true
+      crmDias:ctx,comparativoRelatorio:true,combinarDatasImportadas:true
     });
     const {metricas,pares}=cobertura;
     const estados={
@@ -57152,7 +57662,7 @@ function _relOrigensIntervalo(linha,campo=null){
     if(linha.origemLancamentoAtual) return '<small style="display:block">Mês atual: lançamento diário até hoje</small>';
     return linha.mesAtualSemLancamento?'<small style="display:block">Mês atual sem lançamentos disponíveis</small>':'';
   }
-  const nomes={crm:'CRM','historico-mensal':'histórico mensal','historico-periodo':'histórico do período',
+  const nomes={crm:'CRM',misto:'CRM e lançamento diário','historico-mensal':'histórico mensal','historico-periodo':'histórico do período',
     'lancamento-diario':'lançamento diário'};
   const fontes=new Set(linha.cobertura.segmentos.flatMap(s=>campo?[s.fontes[campo]]:Object.values(s.fontes))
     .map(fonte=>nomes[fonte]).filter(Boolean));
@@ -57179,11 +57689,11 @@ function _relTipoDelta(linha,base,campo){
   if(!base||linha.indisponiveis?.[campo]||base.indisponiveis?.[campo]
       ||linha.mesAtualSemLancamento||base.mesAtualSemLancamento) return null;
   if(!linha.estados&&!base.estados) return linha.origemLancamentoAtual||base.origemLancamentoAtual?'parcial':'completo';
-  if(!linha.estados||!base.estados) return null;
+  if(!linha.estados||!base.estados||!linha.info||!base.info
+      ||linha.futuro||base.futuro||linha.info.quantidade!==base.info.quantidade) return null;
   const a=linha.estados[campo], b=base.estados[campo];
   if(a==='completo'&&b==='completo') return 'completo';
-  if(a==='indisponivel'||b==='indisponivel'||!linha.info||!base.info
-      ||linha.futuro||base.futuro||linha.info.quantidade!==base.info.quantidade
+  if(a==='indisponivel'||b==='indisponivel'
       ||[linha,base].some(v=>v.cobertura.segmentos.some(s=>!s.dias))) return null;
   const dias=_relPadraoDias(linha,campo);
   return dias&&dias===_relPadraoDias(base,campo)?'observado':null;
@@ -57489,7 +57999,7 @@ function _relTab(aba, btn){
 }
 
 // ── Ponto de entrada ─────────────────────────────────────────────────
-function renderRelatorios(){
+function renderRelatorios(manterCampos=false){
   const el = document.getElementById('rel-conteudo');
   if(!el) return;
   // Popula o select de loja (só admin)
@@ -57512,10 +58022,20 @@ function renderRelatorios(){
     _relLeituraDetalhe=null;
   try{
     if(aba === 'executivo')   el.innerHTML = _relExecutivo();
-    else if(aba === 'mensal') el.innerHTML = _relMensal();
-    else if(aba === 'anual'){
-      el.innerHTML = _relAnual();
-      void _relAtualizarAnoEquivalente();
+    else if(aba==='mensal'||aba==='anual'){
+      const resultados=aba==='mensal'?_relMensal():_relAnual();
+      const barra=el.querySelector('#rel-intervalos'), saida=el.querySelector('#rel-resultados');
+      if(manterCampos===true&&barra&&saida){
+        // A edição nativa de uma data pode emitir change para cada segmento digitado.
+        const nova=document.createElement('template');
+        nova.innerHTML=_relBarraIntervalos(aba);
+        const status=nova.content.querySelectorAll('[data-rel-intervalo-status]');
+        barra.querySelectorAll('[data-rel-intervalo-status]').forEach((item,i)=>item.replaceWith(status[i]));
+        saida.innerHTML=resultados;
+      }else{
+        el.innerHTML=_relBarraIntervalos(aba)+'<div id="rel-resultados">'+resultados+'</div>';
+      }
+      if(aba==='anual') void _relAtualizarAnoEquivalente();
     }
     else if(aba === 'benchlojas') el.innerHTML = _relBenchLojas();
     else if(aba === 'benchvends') el.innerHTML = _relBenchVends();
@@ -57673,11 +58193,11 @@ function _relMensal(){
         + '<div>P.A.: <strong>'+_relExibirMetrica(v,'pa',fmtPA,v.pa!==0?fmtPA(v.pa):'--')+'</strong> '+delta('pa')+'</div>'
         + _relOrigensIntervalo(v)+'</td>';
     }).join('')+'</tr>').join('');
-  return _relBarraIntervalos('mensal') + '<div class="sc">'
+  return '<div class="sc">'
     + '<div class="st">📅 Comparativo Mensal por intervalo</div>'
     + '<div style="font-size:11px;color:var(--muted);margin-top:6px">Faturamento e atendimentos são somados, e TM e P.A. são ponderados por atendimento. Cada variação indica a referência escolhida: '+refLabel+'.</div>'
     + '<div style="overflow-x:auto;margin-top:12px"><table class="rel-tabela"><thead><tr><th>LOJA</th>'+cabecalho+'</tr></thead><tbody>'+corpo+'</tbody></table></div>'
-    + '</div>';
+    + '</div>' + _relPainelDiaADia(lojas,periodos);
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -58104,15 +58624,39 @@ function _relDatasDiaADia(periodos){
     const {inicioAnterior:inicio,fimAnterior:fim,quantidadeAnterior:quantidade}=equivalente;
     anterior={inicio,fim,quantidade};
   }
-  const mesmaData=(a,b)=>a.slice(5)===b.slice(5)&&Number(b.slice(0,4))-Number(a.slice(0,4))===1;
+  const mesmaData=(a,b)=>a.slice(5)===b.slice(5)&&a.slice(0,4)!==b.slice(0,4);
   return {anterior,atual,comparavel:anterior.quantidade===atual.quantidade
     &&mesmaData(anterior.inicio,atual.inicio)&&mesmaData(anterior.fim,atual.fim)};
 }
 
 function _relApurarDiaADia(lid,{inicio,fim,quantidade}){
-  const dados=_lancEntre(lid,inicio,fim,{
+  const opcoes={
     preservarZeroExplicito:true,complementarLojaPorDia:true,contagensInformadas:true,acompanharAtribuicao:true
-  });
+  };
+  const camposVenda=['fat','atend','itens'];
+  const dados={fat:0,atend:0,itens:0,coortes:{fat:[],atend:[],itens:[]},atribuicaoPendente:false};
+  let paresTm=true;
+  for(const mes of window._histMesesPeriodo(inicio,fim)){
+    const de=mes===inicio.slice(0,7)?inicio:mes+'-01';
+    const ate=mes===fim.slice(0,7)?fim:mes+'-'+String(_b005DiasNoMes(mes)).padStart(2,'0');
+    const combinado=_n018HistPlanilha(lid,mes)?_n018HistLojaMes(lid,mes,de,ate,opcoes):null;
+    if(combinado?.diasN018?.some(d=>d.fonte==='crm')){
+      for(const campo of camposVenda){
+        dados[campo]+=combinado[campo];
+        dados.coortes[campo].push(...combinado.diasN018.flatMap(d=>d.fonte==='crm'
+          ? (Number.isFinite(d[campo])?['s:'+lid+'|'+d.data]:[]) : d.coortes[campo]));
+      }
+      paresTm=paresTm&&combinado.cobertura.pares.tm;
+      dados.atribuicaoPendente=dados.atribuicaoPendente||combinado.diasN018.some(d=>d.atribuicaoPendente);
+    }else{
+      const manual=_lancEntre(lid,de,ate,opcoes);
+      for(const campo of camposVenda){
+        dados[campo]+=manual[campo];
+        dados.coortes[campo].push(...manual.coortes[campo]);
+      }
+      dados.atribuicaoPendente=dados.atribuicaoPendente||manual.atribuicaoPendente;
+    }
+  }
   const meta=_acompMetaPeriodo(lid,inicio,fim);
   const dia=chave=>chave.slice(-10);
   const observado=[...new Set(Object.values(dados.coortes).flat())];
@@ -58125,7 +58669,7 @@ function _relApurarDiaADia(lid,{inicio,fim,quantidade}){
     momento.setUTCDate(momento.getUTCDate()+1);
   }
   const medida=(valor,dias=esperados.size,completa=true)=>({valor,dias,esperados:esperados.size,completa});
-  const campos=Object.fromEntries(['fat','atend','itens'].map(campo=>{
+  const campos=Object.fromEntries(camposVenda.map(campo=>{
     const chaves=new Set(dados.coortes[campo]);
     const dias=new Set(dados.coortes[campo].map(dia));
     // Um consolidado do dia abrange a loja inteira; um lançamento individual abrange só a pessoa.
@@ -58134,7 +58678,7 @@ function _relApurarDiaADia(lid,{inicio,fim,quantidade}){
     return [campo,medida(dias.size?dados[campo]:null,dias.size,completo)];
   }));
   const {fat,atend}=campos;
-  const mesmaCoorte=_acompMesmaCoorte(dados.coortes.fat,dados.coortes.atend);
+  const mesmaCoorte=paresTm&&_acompMesmaCoorte(dados.coortes.fat,dados.coortes.atend);
   const tm=dados.atend>0&&mesmaCoorte
     ? medida(dados.fat/dados.atend,fat.dias,fat.completa&&atend.completa) : medida(null,0,false);
   return {...campos,tm,meta:medida(meta.disponivel?meta.valor:null),
@@ -58185,16 +58729,22 @@ function _relDiaADia(lojas,periodos){
         +'</td><td class="num">'+variacao+'</td></tr>';
     }).join('')).join('');
   const faixa=({inicio,fim})=>brData(inicio)+(inicio===fim?'':' a '+brData(fim));
-  return '<div style="margin:6px 0">Fonte: lançamentos do Histórico · Dia a dia. A cobertura considera dias de abertura e datas com lançamento. A meta do intervalo segue os dias de abertura.</div>'
-    +(datas.comparavel?'':'<div style="margin:6px 0">A variação requer as mesmas datas em anos consecutivos e a mesma duração.</div>')
+  return '<div style="margin:6px 0">Fontes: planilhas com vendas por data e lançamentos do Histórico · Dia a dia. A meta e a cobertura consideram os dias de abertura, e as datas com venda também entram na cobertura.</div>'
+    +(datas.comparavel?'':'<div style="margin:6px 0">A variação requer as mesmas datas em anos diferentes e a mesma duração.</div>')
     +'<div style="overflow-x:auto"><table id="rel-tabela-dia-a-dia" class="rel-tabela">'
     +'<thead><tr><th>Loja</th><th>Indicador</th><th class="num">'+faixa(datas.anterior)
     +'</th><th class="num">'+faixa(datas.atual)+'</th><th class="num">Variação</th></tr></thead><tbody>'+corpo+'</tbody></table></div>';
 }
+function _relPainelDiaADia(lojas,periodos){
+  return '<div class="sc"><div class="st">Comparação do Histórico · Dia a dia</div>'
+    + '<div id="rel-dia-a-dia" style="font-size:11px">'
+    + _relDiaADia(lojas.filter(l=>lojaVisivel(l.id)),periodos)+'</div></div>';
+}
+
 window.addEventListener('avatim:lojas-visibilidade-alterada',()=>{
   const alvo=document.getElementById('rel-dia-a-dia');
   if(alvo&&document.getElementById('page-relatorios')?.classList.contains('active')){
-    alvo.innerHTML=_relDiaADia(_relLojasVisiveis().filter(l=>lojaVisivel(l.id)),_relEstadoIntervalos('anual').periodos);
+    alvo.innerHTML=_relDiaADia(_relLojasVisiveis().filter(l=>lojaVisivel(l.id)),_relEstadoIntervalos(window._relAbaAtual).periodos);
   }
 });
 
@@ -58219,16 +58769,14 @@ function _relAnual(){
         + _relExibirDelta(v.real,base?.real,i,referencia,refLabel,_relTipoDelta(v,base,'real'))+_relOrigensIntervalo(v,'fat')+'</td>';
     }).join('')+'</tr>').join('');
 
-  return _relBarraIntervalos('anual')
-    + '<div class="sc"><div class="st">📈 Comparativo Anual por intervalo</div>'
+  return '<div class="sc"><div class="st">📈 Comparativo Anual por intervalo</div>'
     + '<div style="font-size:11px;color:var(--muted);margin-top:6px">Faturamento total de cada intervalo. As variações são contra '+refLabel+'.</div>'
     + '<div style="overflow-x:auto;margin-top:12px"><table class="rel-tabela"><thead><tr><th>LOJA</th>'+cabecalho+'</tr></thead><tbody>'+corpo+'</tbody></table></div></div>'
+    + _relPainelDiaADia(lojas,periodos)
     + _relAnoPainel('anual')
     + '<div class="sc"><div class="st">Mesmo período do ano anterior</div>'
     + '<div style="font-size:11px;color:var(--muted);margin:6px 0">Comparação automática a partir do Período 1.</div>'
-    + '<div id="rel-ano-equivalente"></div>'
-    + '<h4 style="margin:16px 0 6px">Comparação do Histórico · Dia a dia</h4>'
-    + '<div id="rel-dia-a-dia" style="font-size:11px">'+_relDiaADia(lojas.filter(l=>lojaVisivel(l.id)),periodos)+'</div></div>';
+    + '<div id="rel-ano-equivalente"></div></div>';
 }
 
 // ══════════════════════════════════════════════════════════════════════
