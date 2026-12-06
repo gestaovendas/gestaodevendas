@@ -10616,7 +10616,7 @@ service cloud.firestore {
 // Por isso o que vale é a lista de CAPACIDADES: cada proteção registra a si
 // mesma. Rode avatimVerificar() no console e veja o que está de fato ativo
 // naquele navegador, sem depender de eu manter uma data em dia.
-window.AVATIM_BUILD = '2026-12-04b';
+window.AVATIM_BUILD = '2026-12-05a';
 /**
  * [R135] Corpo de uma função SEM os comentários.
  *
@@ -52396,13 +52396,48 @@ function _n018HistPlanilha(lid,mes,nomes=null,vid=null){
   return {ini,fim,parcial:mensal.parcial===true,ler:d=>_crmPeriodoDiario(indice,d,d,nomes,true,limitesExatos)};
 }
 
+const _n021FatLegadoPorCubo=new WeakMap();
+function _n021HistFaturamentoLegado(lid,mes){
+  if(!window.lojaVisivel?.(lid)||(!isAdmin()&&lid!==lojaId())) return null;
+  const ano=mes.slice(0,4), cubo=D.crm?.[lid]?.[ano];
+  const estadoDetalhe=_crmDetalhesCorePorCubo.get(cubo)?.detailState;
+  if(!cubo?.meses?.includes(mes)||!Array.isArray(cubo.clientes)||Array.isArray(cubo.mesCli)
+      ||(estadoDetalhe&&estadoDetalhe!=='legacy')||cubo._comprasCliente?.disponivel===true||cubo.diasN014?.[mes]
+      ||cubo._aproximado||cubo.periodo?._aproximado||_crmLinhasAproximadas(cubo)
+      ||!_b005DataValida(cubo.periodo?.ini)||!_b005DataValida(cubo.periodo?.fim)) return null;
+  const cacheavel=Object.isFrozen(cubo)&&Object.isFrozen(cubo.clientes);
+  let dias=cacheavel?_n021FatLegadoPorCubo.get(cubo):null;
+  if(!dias){
+    dias=new Map();
+    // O cubo legado agrupa cupons pela data. Uma única compra fixa a data do valor do cliente.
+    for(const linha of cubo.clientes){
+      if(!Array.isArray(linha)) continue;
+      const [nome,,primeiroMes,data,compras,fat,,doc]=linha;
+      if(typeof nome!=='string'||compras!==1||!Number.isInteger(primeiroMes)
+          ||!Number.isFinite(fat)||fat===0||!_b005DataValida(data)
+          ||data.slice(0,4)!==ano||cubo.meses[primeiroMes]!==data.slice(0,7)
+          ||data<cubo.periodo.ini||data>cubo.periodo.fim||window._crmAnonimo(nome,doc)) continue;
+      dias.set(data,(dias.get(data)||0)+fat);
+    }
+    if(cacheavel) _n021FatLegadoPorCubo.set(cubo,dias);
+  }
+  if(!dias.size) return null;
+  return {ini:cubo.periodo.ini,fim:cubo.periodo.fim,parcial:true,
+    ler:data=>dias.has(data)?{fat:dias.get(data),parcial:true}:null};
+}
+
 function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
   const fim=b>hoje()?hoje():b;
   const opcoes={historicoLojaExato:true,preservarZeroExplicito:true,complementarLojaPorDia:true,
     comparativoRelatorio:true,contagensInformadas:true,...opcoesExtras};
-  const resumo=window._periodoConsolidado(lid,a,b,opcoes);
-  const compacto=_n018HistPlanilha(lid,mes);
   const atual=mes===hoje().slice(0,7);
+  const fechado=mes<hoje().slice(0,7), inteiro=fechado&&window._mesInteiroNoPeriodo(mes,a,fim);
+  const detalhe=_n018HistPlanilha(lid,mes);
+  const legado=!detalhe&&fechado&&!inteiro&&!opcoesExtras.semSubtotalLegado
+    ?_n021HistFaturamentoLegado(lid,mes):null;
+  const compacto=detalhe||legado;
+  if(!compacto&&opcoesExtras.apenasComPlanilha) return null;
+  const resumo=window._periodoConsolidado(lid,a,b,opcoes);
   if(!compacto||fim<a||(compacto.parcial&&resumo.cobertura.estado==='completo')){
     const cobertura=resumo.cobertura;
     const datas=cobertura.segmentos[0]?.dias;
@@ -52432,6 +52467,11 @@ function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
     }else if(manual&&Object.values(manual.disponivel).some(Boolean)){
       const valores=Object.fromEntries(Object.keys(manual.disponivel)
         .filter(k=>manual.disponivel[k]).map(k=>[k,manual[k]]));
+      if(legado&&crm&&!manual.disponivel.fat){
+        dias.push({data,fonte:'misto',...valores,...crm,tm:false,pa:false,
+          coortes:{...manual.coortes,fat:['s:'+lid+'|'+data]},atribuicaoPendente:manual.atribuicaoPendente});
+        continue;
+      }
       const tm=_acompMesmaCoorte(manual.coortes.fat,manual.coortes.atend);
       const pa=_acompMesmaCoorte(manual.coortes.itens,manual.coortes.atend);
       dias.push({data,fonte:'lancamento',...valores,tm,pa,
@@ -52439,6 +52479,8 @@ function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
     }
   }
   if(!dias.length) return resumo;
+  if(inteiro&&!opcoesExtras.apenasDias&&resumo.cobertura.metricas.fat==='completo')
+    return {...resumo,diasN018:dias};
   const apurado=_n018HistApurarDias(dias,a,b);
   const {cobertura,fonte}=apurado;
   if(dias.some(d=>d.tm===false)) cobertura.pares.tm=false;
@@ -53572,7 +53614,7 @@ window._histRealMetaLojas = function(de, ate, lid, opts){
       if(opts?.exato){
         const fim=mes+'-'+String(new Date(Number(mes.slice(0,4)),Number(mes.slice(5,7)),0).getDate()).padStart(2,'0');
         const a=de>mes+'-01'?de:mes+'-01', b=ate<fim?ate:fim;
-        const p=_n018HistLojaMes(l,mes,a,b);
+        const p=_n018HistLojaMes(l,mes,a,b,{semSubtotalLegado:true});
         const fontes=p.cobertura.segmentos.map(s=>s.fonte);
         usouCrm ||= fontes.includes('crm')||fontes.includes('misto');
         usouLanc ||= fontes.some(f=>['diario','lancamento-diario','lancamento','misto'].includes(f));
@@ -55355,10 +55397,10 @@ window._periodoConsolidado = function(lid, dataIni, dataFim, opcoes={}){
     const ini = m + '-01';
     const fim = m + '-' + String(new Date(y, mm, 0).getDate()).padStart(2,'0');
     const mesAtualComparado=opcoes.comparativoRelatorio&&m===hoje().slice(0,7);
-    if(opcoes.combinarDatasImportadas&&_n018HistPlanilha(lid,m)){
+    if(opcoes.combinarDatasImportadas&&(mesAtualComparado||dataIni>ini||dataFim<fim)){
       const de=dataIni>ini?dataIni:ini, ate=dataFim<fim?dataFim:fim;
-      const combinado=_n018HistLojaMes(lid,m,de,ate);
-      if(combinado?.diasN018?.some(d=>d.fonte==='crm')){
+      const combinado=_n018HistLojaMes(lid,m,de,ate,{apenasComPlanilha:true});
+      if(combinado?.diasN018?.some(d=>d.fonte==='crm'||d.fonte==='misto')){
         out.fat+=combinado.fat;
         out.atend+=combinado.atend;
         out.itens+=combinado.itens;
@@ -58708,7 +58750,8 @@ function _relDatasDiaADia(periodos){
 
 function _relApurarDiaADia(lid,{inicio,fim,quantidade}){
   const opcoes={
-    preservarZeroExplicito:true,complementarLojaPorDia:true,contagensInformadas:true,acompanharAtribuicao:true
+    preservarZeroExplicito:true,complementarLojaPorDia:true,contagensInformadas:true,acompanharAtribuicao:true,
+    apenasDias:true,apenasComPlanilha:true
   };
   const camposVenda=['fat','atend','itens'];
   const dados={fat:0,atend:0,itens:0,coortes:{fat:[],atend:[],itens:[]},atribuicaoPendente:false};
@@ -58716,15 +58759,15 @@ function _relApurarDiaADia(lid,{inicio,fim,quantidade}){
   for(const mes of window._histMesesPeriodo(inicio,fim)){
     const de=mes===inicio.slice(0,7)?inicio:mes+'-01';
     const ate=mes===fim.slice(0,7)?fim:mes+'-'+String(_b005DiasNoMes(mes)).padStart(2,'0');
-    const combinado=_n018HistPlanilha(lid,mes)?_n018HistLojaMes(lid,mes,de,ate,opcoes):null;
-    if(combinado?.diasN018?.some(d=>d.fonte==='crm')){
+    const combinado=_n018HistLojaMes(lid,mes,de,ate,opcoes);
+    if(combinado?.diasN018?.some(d=>d.fonte==='crm'||d.fonte==='misto')){
       for(const campo of camposVenda){
         dados[campo]+=combinado[campo];
         dados.coortes[campo].push(...combinado.diasN018.flatMap(d=>d.fonte==='crm'
           ? (Number.isFinite(d[campo])?['s:'+lid+'|'+d.data]:[]) : d.coortes[campo]));
       }
       paresTm=paresTm&&combinado.cobertura.pares.tm;
-      crmParcial=crmParcial||combinado.diasN018.some(d=>d.fonte==='crm'&&d.parcial);
+      crmParcial=crmParcial||combinado.diasN018.some(d=>d.parcial);
       dados.atribuicaoPendente=dados.atribuicaoPendente||combinado.diasN018.some(d=>d.atribuicaoPendente);
     }else{
       const manual=_lancEntre(lid,de,ate,opcoes);
