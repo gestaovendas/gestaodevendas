@@ -9494,7 +9494,15 @@ body:not(.logado) #appScreen{display:none!important}
           <input type="text" id="camp-real-tm" placeholder="Calculado automaticamente" readonly style="opacity:.6">
         </div>
         <div class="ig" style="grid-column:span 2"><label>Observações do dia</label>
-          <textarea id="camp-real-obs" placeholder="Destaques, produtos mais vendidos..."></textarea>
+          <textarea id="camp-real-obs" placeholder="Destaques..."></textarea>
+        </div>
+
+        <div class="ig" style="grid-column:span 2">
+          <label for="camp-real-item-busca">Itens vendidos (opcional)</label>
+          <input type="search" id="camp-real-item-busca" placeholder="Buscar no estoque por nome ou código"
+            autocomplete="off" oninput="buscarItemCampReal(this.value)">
+          <div id="camp-real-item-sugestoes" style="display:flex;flex-wrap:wrap;gap:4px" aria-live="polite"></div>
+          <div id="camp-real-itens"></div>
         </div>
 
         <!-- Vendedor(es) do dia -->
@@ -10616,7 +10624,7 @@ service cloud.firestore {
 // Por isso o que vale é a lista de CAPACIDADES: cada proteção registra a si
 // mesma. Rode avatimVerificar() no console e veja o que está de fato ativo
 // naquele navegador, sem depender de eu manter uma data em dia.
-window.AVATIM_BUILD = '2026-12-07a';
+window.AVATIM_BUILD = '2026-12-07b';
 /**
  * [R135] Corpo de uma função SEM os comentários.
  *
@@ -35653,6 +35661,8 @@ function _s009ResetarUITransicao(abrirApp=false){
   if(campVendCampos) campVendCampos.innerHTML='<div style="font-size:11px;color:var(--muted);padding:8px">Selecione uma campanha para ver os(as) vendedor(es)</div>';
   const campHistorico=document.getElementById("camp-historico-lista");
   if(campHistorico) campHistorico.innerHTML="";
+  document.getElementById("camp-real-itens")?.replaceChildren();
+  document.getElementById("camp-real-item-sugestoes")?.replaceChildren();
   const campTexto=document.getElementById("camp-obj-texto");
   if(campTexto) campTexto.innerHTML="";
   ["camp-obj-info","camp-historico-wrap","camp-prog-wrap","camp-rank-vend-wrap"].forEach(id=>{
@@ -44691,13 +44701,18 @@ function exportarPDFCamp(){
 // ── PRODUTOS EM DESTAQUE NO OBJETIVO ────────────────────────
 let _campProdsObj = []; // produtos selecionados no form atual
 
+function _campBuscarProdutos(q){
+  const termo=q.trim().toLowerCase();
+  return termo.length<2?[]:PRODUTOS.filter(p=>
+    p.n.toLowerCase().includes(termo)||String(p.c).toLowerCase().includes(termo)
+  ).slice(0,12);
+}
+
 function buscarProdCampObj(q){
   const sugestEl = document.getElementById('camp-prod-sugest');
   if(!sugestEl) return;
   if(!q || q.length < 2){ sugestEl.innerHTML=''; return; }
-  const prods = PRODUTOS.filter(p=>
-    p.n.toLowerCase().includes(q.toLowerCase()) || p.c.includes(q)
-  ).slice(0, 12);
+  const prods = _campBuscarProdutos(q);
   if(!prods.length){
     sugestEl.innerHTML='<div style="font-size:11px;color:var(--muted);padding:6px">Nenhum produto encontrado</div>';
     return;
@@ -44969,27 +44984,98 @@ function salvarCampObj(){
 }
 
 // ── LOJA: formulário de realizado ────────────────────────────
-function abrirFormCampReal(){
-  if(!window._editandoLancCampId){
+let _campVersaoFormReal=0;
+
+function buscarItemCampReal(q){
+  const sugestoes=document.getElementById('camp-real-item-sugestoes');
+  if(q.trim().length<2){ sugestoes.replaceChildren(); return; }
+  sugestoes.innerHTML=_campBuscarProdutos(q).map(p=>
+    `<button type="button" class="btn-s" data-codigo="${_estqEscapeHtml(p.c)}" onclick="adicionarItemCampReal(this.dataset.codigo)">${_estqEscapeHtml(p.n)} · ${_estqEscapeHtml(p.c)}</button>`
+  ).join('')||'<span style="color:var(--muted)">Nenhum produto encontrado</span>';
+}
+
+function _campLimparItensReal(){
+  const busca=document.getElementById('camp-real-item-busca');
+  if(busca) busca.value='';
+  document.getElementById('camp-real-item-sugestoes')?.replaceChildren();
+  document.getElementById('camp-real-itens')?.replaceChildren();
+}
+
+function _campItemIdentificado(item){
+  return typeof item?.c==='string'&&item.c.trim().length>0&&typeof item.n==='string'&&item.n.trim().length>0;
+}
+
+function _campItensHistoricos(registro){
+  const itens=new Map();
+  if(Array.isArray(registro?.itensVendidos)){
+    for(const item of registro.itensVendidos){
+      if(_campItemIdentificado(item)&&Number.isSafeInteger(item.qtd)&&item.qtd>0&&!itens.has(item.c)){
+        itens.set(item.c,item);
+      }
+    }
+  }
+  return itens;
+}
+
+function _campRenderItensVendidos(registro){
+  const itens=[..._campItensHistoricos(registro).values()].map(p=>
+    `${_estqEscapeHtml(p.n)} (${_estqEscapeHtml(p.c)}) · ${p.qtd} un.`
+  ).join('<br>');
+  return itens?`<div style="font-size:10px;margin-top:4px">Itens vendidos<br>${itens}</div>`:'';
+}
+
+function _campAdicionarLinhaItem({c, n, qtd}){
+  const lista=document.getElementById('camp-real-itens');
+  if(!lista) return;
+  const existente=[...lista.querySelectorAll('input')].find(input=>input.dataset.codigo===String(c));
+  if(existente){ existente.focus(); return; }
+  lista.insertAdjacentHTML('beforeend',`<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
+    <label>${_estqEscapeHtml(n)} · ${_estqEscapeHtml(c)}
+      <input type="number" min="1" step="1" aria-label="Quantidade de ${_estqEscapeHtml(n)} (${_estqEscapeHtml(c)})"
+        data-codigo="${_estqEscapeHtml(c)}" value="${_estqEscapeHtml(qtd)}" style="width:70px">
+    </label>
+    <button type="button" class="btn-s" aria-label="Remover ${_estqEscapeHtml(n)} (${_estqEscapeHtml(c)})" onclick="this.parentElement.remove()">Remover</button>
+  </div>`);
+}
+
+function adicionarItemCampReal(codigo){
+  const produto=PRODUTOS.find(p=>p?.c===codigo&&_campItemIdentificado(p));
+  if(produto) _campAdicionarLinhaItem({c:produto.c,n:produto.n,qtd:1});
+}
+
+function abrirFormCampReal(emEdicao=false){
+  _campVersaoFormReal++;
+  _campLimparItensReal();
+  if(!emEdicao){
     const old=window._s053CampRealFormCapture;
     if(old?.capture) window._s053LimparBaseForm?.('campRealizados',old.id,old.ctx);
     window._s053CampRealFormCapture=null;
+    window._editandoLancCampId=null;
   }
   initCampData();
-  // Preencher select — mostrar todas as campanhas (ativas e recentes)
+  const campHistorica = D.campRealizados.find(r=>r.id===window._editandoLancCampId)?.campId;
   const sel = document.getElementById('camp-sel-real');
-  const objs = D.campObjetivos.sort((a,b)=>b.ini.localeCompare(a.ini));
+  const objs = D.campObjetivos.filter(o=>!o.arquivada||o.id===campHistorica)
+    .sort((a,b)=>String(b.ini||b.dataIni||'').localeCompare(String(a.ini||a.dataIni||'')));
   sel.innerHTML = '<option value="">Selecione uma campanha...</option>' +
     objs.map(o=>`<option value="${o.id}">${CAMP_TIPOS[o.tipo]?.emoji||'📌'} ${o.nome} (${fmtData(o.ini)} → ${fmtData(o.fim)})</option>`).join('');
   // Data padrão: hoje
   const dataEl = document.getElementById('camp-real-data');
   if(dataEl) dataEl.value = hoje();
+  for(const id of ['camp-real-fat','camp-real-atend','camp-real-tm','camp-real-obs']){
+    document.getElementById(id).value='';
+  }
+  document.getElementById('camp-vend-campos').replaceChildren();
+  document.getElementById('camp-rank-vend-wrap').style.display='none';
+  document.getElementById('form-camp-real').inert=false;
   document.getElementById('form-camp-real').style.display='block';
   document.getElementById('camp-obj-info').style.display='none';
   document.getElementById('camp-historico-wrap').style.display='none';
   document.getElementById('camp-prog-wrap').style.display='none';
 }
 function fecharFormCampReal(){
+  _campVersaoFormReal++;
+  _campLimparItensReal();
   const old=window._s053CampRealFormCapture;
   if(old?.capture) window._s053LimparBaseForm?.('campRealizados',old.id,old.ctx);
   window._s053CampRealFormCapture=null;
@@ -45254,6 +45340,53 @@ function atualizarProgrCamp(){
 }
 
 // ── HISTÓRICO DE LANÇAMENTOS DA CAMPANHA ─────────────────────
+function _campHistoricoLinhas(lancs){
+  const total = lancs.reduce((s,r)=>s+_fatLancamento(r),0);
+  return lancs.map(l=>{
+    const id = _estqEscapeHtml(JSON.stringify(String(l.id)).slice(1,-1).replace(/'/g,"\\'"));
+    // Vendedoras deste lançamento
+    const vendRows = l.vendedoras && Object.keys(l.vendedoras).length
+      ? D.vendedoras.filter(v=>v.ativa!==false&&l.vendedoras[v.id]>0).map(v=>{
+          const qtd = l.vendQtds?.[v.id] ? ` · <span style="color:var(--azul)">${_estqEscapeHtml(l.vendQtds[v.id])} un.</span>` : '';
+          const kit = l.vendKits?.[v.id] ? ` · <span style="color:#e879f9">🎁 ${_estqEscapeHtml(l.vendKits[v.id])} kit${l.vendKits[v.id]>1?'s':''}</span>` : '';
+          const nr  = l.vendNrs?.[v.id]  ? ` · <span style="color:var(--verde)">Nº ${_estqEscapeHtml(l.vendNrs[v.id])}</span>` : '';
+          const obs2= l.vendObss?.[v.id] ? ` · <span style="color:var(--muted);font-style:italic">${_estqEscapeHtml(l.vendObss[v.id])}</span>` : '';
+          return `<div style="font-size:9px;background:rgba(201,168,76,.08);border:1px solid rgba(201,168,76,.15);border-radius:6px;padding:3px 8px;color:var(--ouro2);margin-bottom:3px">${_estqEscapeHtml(v.nome)}: ${fmt(l.vendedoras[v.id])}${qtd}${kit}${nr}${obs2}</div>`;
+        }).join('')
+      : '';
+    return `
+    <div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04)">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="min-width:70px">
+          <div style="font-size:11px;font-weight:600;color:var(--muted)">${_estqEscapeHtml(fmtData(l.data))}</div>
+          ${l.hora?`<div style="font-size:9px;color:var(--muted);opacity:.7">${_estqEscapeHtml(l.hora)}</div>`:''}
+        </div>
+        <div style="flex:1">
+          <span style="font-size:14px;font-weight:700;color:var(--verde)">${fmt(_fatLancamento(l))}</span>
+          ${(()=>{ // [NEW 23/07] com vários lançamentos por dia, mostrar o subtotal
+            const doDia = lancs.filter(x=>x.data===l.data);
+            if(doDia.length<2) return '';
+            const idx = doDia.findIndex(x=>x.id===l.id)+1;
+            const tot = doDia.reduce((s,x)=>s+_fatLancamento(x),0);
+            return `<span style="font-size:9px;color:var(--ouro);margin-left:8px;background:rgba(201,168,76,.12);border-radius:4px;padding:1px 6px">${idx}º de ${doDia.length} · dia ${fmt(tot)}</span>`;
+          })()}
+          ${l.atend>0?`<span style="font-size:10px;color:var(--muted);margin-left:8px">${_estqEscapeHtml(l.atend)} atend · TM ${fmt(l.tm)}</span>`:''}
+          ${l.obs?`<div style="font-size:10px;color:var(--muted);margin-top:2px">${_estqEscapeHtml(l.obs)}</div>`:''}
+          ${_campRenderItensVendidos(l)}
+        </div>
+        <div style="display:flex;gap:4px;flex-shrink:0">
+          <button onclick="editarLancCamp('${id}')"
+            style="font-size:9px;color:var(--azul);background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);border-radius:5px;cursor:pointer;padding:2px 7px">✏️</button>
+          <button onclick="excluirLancCamp('${id}')"
+            style="font-size:9px;color:var(--verm);background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:5px;cursor:pointer;padding:2px 7px">🗑</button>
+        </div>
+      </div>
+      ${vendRows?`<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-left:80px">${vendRows}</div>`:''}
+    </div>`;
+  }).join('')
+    + `<div style="padding:8px 0;font-size:11px;font-weight:700;color:var(--ouro)">Total acumulado: ${fmt(total)}</div>`;
+}
+
 function renderHistoricoCamp(campId, lid){
   const wrap  = document.getElementById('camp-historico-wrap');
   const lista = document.getElementById('camp-historico-lista');
@@ -45272,49 +45405,8 @@ function renderHistoricoCamp(campId, lid){
     if(_rv){ _rv.style.display='none'; _rv.innerHTML=''; }
     return;
   }
-  const total = lancs.reduce((s,r)=>s+_fatLancamento(r),0);
   wrap.style.display = '';
-  lista.innerHTML = lancs.map(l=>{
-    // Vendedoras deste lançamento
-    const vendRows = l.vendedoras && Object.keys(l.vendedoras).length
-      ? D.vendedoras.filter(v=>v.ativa!==false&&l.vendedoras[v.id]>0).map(v=>{
-          const qtd = l.vendQtds?.[v.id] ? ` · <span style="color:var(--azul)">${l.vendQtds[v.id]} un.</span>` : '';
-          const kit = l.vendKits?.[v.id] ? ` · <span style="color:#e879f9">🎁 ${l.vendKits[v.id]} kit${l.vendKits[v.id]>1?'s':''}</span>` : '';
-          const nr  = l.vendNrs?.[v.id]  ? ` · <span style="color:var(--verde)">Nº ${l.vendNrs[v.id]}</span>` : '';
-          const obs2= l.vendObss?.[v.id] ? ` · <span style="color:var(--muted);font-style:italic">${l.vendObss[v.id]}</span>` : '';
-          return `<div style="font-size:9px;background:rgba(201,168,76,.08);border:1px solid rgba(201,168,76,.15);border-radius:6px;padding:3px 8px;color:var(--ouro2);margin-bottom:3px">${v.nome}: ${fmt(l.vendedoras[v.id])}${qtd}${kit}${nr}${obs2}</div>`;
-        }).join('')
-      : '';
-    return `
-    <div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04)">
-      <div style="display:flex;align-items:center;gap:10px">
-        <div style="min-width:70px">
-          <div style="font-size:11px;font-weight:600;color:var(--muted)">${fmtData(l.data)}</div>
-          ${l.hora?`<div style="font-size:9px;color:var(--muted);opacity:.7">${l.hora}</div>`:''}
-        </div>
-        <div style="flex:1">
-          <span style="font-size:14px;font-weight:700;color:var(--verde)">${fmt(_fatLancamento(l))}</span>
-          ${(()=>{ // [NEW 23/07] com vários lançamentos por dia, mostrar o subtotal
-            const doDia = lancs.filter(x=>x.data===l.data);
-            if(doDia.length<2) return '';
-            const idx = doDia.findIndex(x=>x.id===l.id)+1;
-            const tot = doDia.reduce((s,x)=>s+_fatLancamento(x),0);
-            return `<span style="font-size:9px;color:var(--ouro);margin-left:8px;background:rgba(201,168,76,.12);border-radius:4px;padding:1px 6px">${idx}º de ${doDia.length} · dia ${fmt(tot)}</span>`;
-          })()}
-          ${l.atend>0?`<span style="font-size:10px;color:var(--muted);margin-left:8px">${l.atend} atend · TM ${fmt(l.tm)}</span>`:''}
-          ${l.obs?`<div style="font-size:10px;color:var(--muted);margin-top:2px">${l.obs}</div>`:''}
-        </div>
-        <div style="display:flex;gap:4px;flex-shrink:0">
-          <button onclick="editarLancCamp(\'${l.id}\')"
-            style="font-size:9px;color:var(--azul);background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);border-radius:5px;cursor:pointer;padding:2px 7px">✏️</button>
-          <button onclick="excluirLancCamp(\'${l.id}\')"
-            style="font-size:9px;color:var(--verm);background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:5px;cursor:pointer;padding:2px 7px">🗑</button>
-        </div>
-      </div>
-      ${vendRows?`<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-left:80px">${vendRows}</div>`:''}
-    </div>`;
-  }).join('')
-    + `<div style="padding:8px 0;font-size:11px;font-weight:700;color:var(--ouro)">Total acumulado: ${fmt(total)}</div>`;
+  lista.innerHTML = _campHistoricoLinhas(lancs);
 
   // ── Ranking de vendedoras nesta campanha/loja ─────────────────
   const rankVendWrap = document.getElementById('camp-rank-vend-wrap');
@@ -45370,53 +45462,26 @@ function editarLancCamp(id){
   const _origCamp = (_s012DCamp.campRealizados||[]).find(r=>r.id===id);
   if(!_origCamp){ if(_s012CampValido()) showToast('Lançamento não encontrado','err'); return; }
   if(!window.lojaVisivel?.(_origCamp.lojaId)){ if(_s012CampValido()) showToast('Este realizado pertence a uma loja arquivada. Reative-a para consultar.','warn'); return; }
-  const lanc=JSON.parse(JSON.stringify(_origCamp));
+  if(_s012CtxCamp.perfil==='loja'&&_origCamp.lojaId!==_s012CtxCamp.loja) return;
   // Guardar ID do lançamento sendo editado
   const _s053Capture=window._s053ProdCapture('campRealizados',String(id),_s012CtxCamp,_origCamp.lojaId);
   if(!_s053Capture?.leituraCompleta||!_s053Capture.base){showToast('Não foi possível validar o realizado remoto. Recarregue e tente novamente.','warn');return;}
   window._editandoLancCampId = id;
   // Abrir form de realizado já preenchido
   if(!_s012CampValido()) return;
-  abrirFormCampReal();
+  abrirFormCampReal(true);
+  _campItensHistoricos(_s053Capture.base).forEach(_campAdicionarLinhaItem);
   window._s053CampRealFormCapture={id:String(id),ctx:_s012CtxCamp,capture:_s053Capture};
-  setTimeout(()=>{
-    if(!_s012CampValido()) return;
-    const sel = document.getElementById('camp-sel-real');
-    if(sel){ sel.value = lanc.campId; atualizarObjetivoCamp(); }
-    const dataEl = document.getElementById('camp-real-data');
-    if(dataEl) dataEl.value = lanc.data||hoje();
-    const fatEl = document.getElementById('camp-real-fat');
-    if(fatEl) fatEl.value = _fatLancamento(lanc).toFixed(2).replace('.',',');
-    const atendEl = document.getElementById('camp-real-atend');
-    if(atendEl) atendEl.value = _atendLancamento(lanc)||'';
-    const obsEl = document.getElementById('camp-real-obs');
-    if(obsEl) obsEl.value = lanc.obs||'';
-    calcTMCampReal();
-    atualizarProgrCamp();
-    // Preencher campos de vendedoras (valor, qtd, nr, obs)
-    if(lanc.vendedoras){
-      setTimeout(()=>{
-        if(!_s012CampValido()) return;
-        Object.entries(lanc.vendedoras).forEach(([vId,val])=>{
-          const el = document.getElementById('camp-vend-'+vId);
-          if(el) el.value = (val||0).toFixed(2).replace('.',',');
-        });
-        if(lanc.vendQtds) Object.entries(lanc.vendQtds).forEach(([vId,qtd])=>{
-          const el = document.getElementById('camp-vend-qtd-'+vId);
-          if(el) el.value = qtd||'';
-        });
-        if(lanc.vendNrs) Object.entries(lanc.vendNrs).forEach(([vId,nr])=>{
-          const el = document.getElementById('camp-vend-nr-'+vId);
-          if(el) el.value = nr||'';
-        });
-        if(lanc.vendObss) Object.entries(lanc.vendObss).forEach(([vId,obs])=>{
-          const el = document.getElementById('camp-vend-obs-'+vId);
-          if(el) el.value = obs||'';
-        });
-      }, 200);
-    }
-    showToast('Edite os valores e salve novamente');
-  }, 150);
+  const lanc=_s053Capture.base;
+  document.getElementById('camp-sel-real').value=lanc.campId;
+  document.getElementById('camp-real-data').value=lanc.data||hoje();
+  document.getElementById('camp-real-obs').value=lanc.obs||'';
+  atualizarObjetivoCamp();
+  document.getElementById('camp-real-fat').value=_fatLancamento(lanc).toFixed(2).replace('.',',');
+  document.getElementById('camp-real-atend').value=_atendLancamento(lanc)||'';
+  calcTMCampReal();
+  atualizarProgrCamp();
+  showToast('Edite os valores e salve novamente');
 }
 
 function excluirLancCamp(id){
@@ -45450,6 +45515,8 @@ function calcTMCampReal(){
 }
 async function salvarCampReal(){
   const _s012CtxCamp=window._s012Capturar?.(), _s012DCamp=D;
+  const versaoForm=_campVersaoFormReal;
+  const form=document.getElementById('form-camp-real');
   const _s012CampValido=()=>!!_s012CtxCamp
     &&typeof window._s012ContextoValido==='function'
     &&window._s012ContextoValido(_s012CtxCamp) && D===_s012DCamp;
@@ -45507,8 +45574,37 @@ async function salvarCampReal(){
     // outro lançamento entra como registro novo e soma.
     const editId = window._editandoLancCampId || null;
     const existIdx = editId ? D.campRealizados.findIndex(r=>r.id===editId) : -1;
-    const _vendData = getVendCampVals();
     const _registroAnterior=existIdx>=0?D.campRealizados[existIdx]:null;
+    if(editId&&!_registroAnterior){
+      showToast('O lançamento em edição não está mais disponível. Os dados do formulário foram preservados.','warn');
+      return;
+    }
+    const _vendData = getVendCampVals();
+    const _s053EditId=_registroAnterior?String(_registroAnterior.id):'';
+    const _s053Form=window._s053CampRealFormCapture;
+    const _s053Capture=_s053EditId&&_s053Form?.id===_s053EditId?_s053Form.capture:null;
+    if(_s053Capture?.base?.campId!==campId&&D.campObjetivos.some(o=>o.id===campId&&o.arquivada)){
+      showToast('A campanha está arquivada. Selecione uma campanha ativa.','warn');
+      return;
+    }
+    const historicos=_campItensHistoricos(_s053Capture?.base);
+    const codigos=new Set(), itensVendidos=[];
+    for(const el of document.querySelectorAll('#camp-real-itens input')){
+      const codigo=el.dataset.codigo, qtd=Number(el.value);
+      const item=historicos.get(codigo)||PRODUTOS.find(p=>p?.c===codigo&&_campItemIdentificado(p));
+      if(!item||codigos.has(codigo)){
+        showToast('Selecione no estoque cada item vendido uma única vez. Remova itens inválidos ou duplicados.','err');
+        return;
+      }
+      if(!Number.isSafeInteger(qtd)||qtd<1){
+        showToast('Informe uma quantidade inteira maior que zero para cada item vendido.','err');
+        return;
+      }
+      codigos.add(codigo);
+      itensVendidos.push({c:item.c,n:item.n,qtd});
+    }
+    const alterouItens=itensVendidos.length!==historicos.size
+      ||itensVendidos.some(item=>item.qtd!==historicos.get(item.c)?.qtd);
     if(_s085CampArquivadaAlterada(_registroAnterior,_vendData)){
       showToast('❌ Não é possível lançar ou alterar valores de vendedora arquivada. Os dados históricos foram preservados.','err');
       return;
@@ -45525,6 +45621,7 @@ async function salvarCampReal(){
       fat, atend, tm: atend>0?fat/atend:0,
       kits: totalKits, // [NEW] total de kits do dia
       obs,
+      ...(alterouItens?{itensVendidos}:{}),
       vendedoras: _vendData.vendedoras,
       vendQtds:   _vendData.vendQtds,
       vendKits:   _vendData.vendKits, // [NEW] kits por vendedor(a)
@@ -45534,9 +45631,6 @@ async function salvarCampReal(){
       _savedAt: Date.now()   // [R175] o merge por item precisa saber qual versão é a mais nova
     };
     if(!_s012CampValido()) return;
-    const _s053EditId=existIdx>=0?String(lancamento.id):'';
-    const _s053Form=window._s053CampRealFormCapture;
-    const _s053Capture=_s053EditId&&_s053Form?.id===_s053EditId?_s053Form.capture:null;
     const _s053AlvoEdicao=_s053EditId?(D.campRealizados||[]).find(r=>String(r.id)===_s053EditId):null;
     if(_s053EditId&&(!window.lojaVisivel?.(_s053AlvoEdicao?.lojaId)||!window.lojaVisivel?.(lid))){
       showToast('O realizado pertence a uma loja arquivada. O rascunho foi preservado; reative a loja antes de salvar.','warn');return;
@@ -45575,6 +45669,7 @@ async function salvarCampReal(){
     const _payloadCamp=JSON.stringify(_s012DCamp);
     window._pendingLocalData=JSON.parse(_payloadCamp);
     const _s005OpCamp=window._s005PendenteCapturar();
+    if(form) form.inert=true;
     const _okCamp=await waitForFirebase(4000);
     if(!_s012CampValido()) return;
     if(_okCamp && window.fsGravar){
@@ -45593,7 +45688,9 @@ async function salvarCampReal(){
     }
     if(!_s012CampValido()) return;
     setTimeout(()=>{if(_s012CampValido()) carregarDash();},300);
-    // Limpar e atualizar somente a sessão que submeteu o lançamento.
+    if(versaoForm!==_campVersaoFormReal){ renderCampLista(); return; }
+    // Limpar somente o formulário que submeteu o lançamento.
+    _campLimparItensReal();
     document.getElementById('camp-real-fat').value='';
     document.getElementById('camp-real-atend').value='';
     document.getElementById('camp-real-tm').value='';
@@ -45617,6 +45714,7 @@ async function salvarCampReal(){
     if(!_s012CampValido()) return;
     renderCampLista();
   }finally{
+    if(form&&versaoForm===_campVersaoFormReal&&_s012CampValido()) form.inert=false;
     clearTimeout(_campLockTimer);
     _liberaCamp();
   }
@@ -46072,6 +46170,7 @@ function renderCampLista(){
               ${r.atend>0?`<div style="font-size:10px;color:var(--muted);margin-top:4px">👥 ${r.atend} atend · TM ${fmt(r.tm)}</div>`:''}
               ${r.per?`<div style="font-size:9px;color:var(--muted)">📅 ${r.per}</div>`:''}
               ${r.obs?`<div style="font-size:10px;color:var(--muted);margin-top:4px;padding-top:4px;border-top:1px solid var(--borda)">${r.obs}</div>`:''}
+              ${_campRenderItensVendidos(r)}
               <button onclick="excluirCampReal('${r.id}')" style="margin-top:6px;font-size:9px;color:var(--verm);background:none;border:none;cursor:pointer;padding:0">✕ remover</button>
             </div>`;
           }).join('')}
@@ -46094,8 +46193,8 @@ function renderCampLista(){
             <div style="font-size:11px;color:var(--verm);margin-top:2px">${faltaLoja>0?'Falta: '+fmt(faltaLoja):'🏆 Meta atingida!'}</div>`:''}
             ${meuReal.atend>0?`<div style="font-size:11px;color:var(--muted);margin-top:4px">👥 ${meuReal.atend} atend · TM ${fmt(meuReal.tm)}</div>`:''}
           </div>
-          <button onclick="abrirFormCampRealPara('${obj.id}')"
-            style="font-size:11px;background:rgba(201,168,76,.1);color:var(--ouro);border:1px solid rgba(201,168,76,.2);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:600">+ Lançar Dia</button>
+          ${obj.arquivada?'':`<button onclick="abrirFormCampRealPara('${obj.id}')"
+            style="font-size:11px;background:rgba(201,168,76,.1);color:var(--ouro);border:1px solid rgba(201,168,76,.2);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:600">+ Lançar Dia</button>`}
         </div>
         ${metaLoja>0?`
         <div style="margin-top:10px">
@@ -46106,9 +46205,13 @@ function renderCampLista(){
             <span>${fmt(meuReal.fat)} realizado</span><span>${fmt(metaLoja)} meta</span>
           </div>
         </div>`:''}
+        ${obj.arquivada?`<details style="margin-top:10px">
+          <summary style="cursor:pointer">Ver histórico</summary>
+          ${_campHistoricoLinhas([...meusLancs].sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))))}
+        </details>`:''}
       </div>` : '';
 
-    const semRealView = !isAdmin() && !meuReal ? `
+    const semRealView = !isAdmin() && !meuReal && !obj.arquivada ? `
       <div style="margin-top:12px;padding:12px;background:rgba(201,168,76,.04);border:1px dashed rgba(201,168,76,.2);border-radius:10px;text-align:center">
         <div style="font-size:11px;color:var(--muted);margin-bottom:8px">Você ainda não lançou o realizado desta campanha</div>
         <button class="btn-p" onclick="abrirFormCampRealPara('${obj.id}')" style="font-size:11px;padding:7px 18px">+ Lançar Realizado</button>
@@ -46210,14 +46313,24 @@ function arquivarCampObj(id){
   if(!confirm(acao+' esta campanha?')) return;
   if(!window._s052OperacaoValida(_s052Op)) return false;
   const _s053Capture=window._s053ProdCapture('campObjetivos',String(id),_s052Op.ctx);
-  if(!_s053Capture?.leituraCompleta||!_s053Capture.base){showToast('Não foi possível validar a campanha remota.','warn');return false;}
+  if(!_s053Capture?.leituraCompleta||!_s053Capture.base){
+    showToast(_s053Capture?.reason==='revisao-remota-necessaria'
+      ?'Há uma alteração dessa campanha aguardando revisão.'
+      :'Não foi possível validar a campanha remota. Sincronize e tente novamente.','warn');
+    return false;
+  }
   const _s053Draft={..._s053Capture.base,arquivada:!obj.arquivada,_savedAt:Date.now()};
   const _s053Stage=window._s053ProdStage('campObjetivos',String(id),_s053Draft,_s052Op.ctx,null,_s053Capture);
   if(!_s053Stage?.ok){showToast(_s053Stage?.held?'A campanha mudou. O rascunho foi preservado para revisão.':'Não foi possível preservar a alteração da campanha.','warn');return false;}
   Object.assign(obj,_s053Draft);
-  if(!window._s052Salvar(null,D,_s052Op)) return false;
-  showToast(obj.arquivada ? '📦 Campanha arquivada.' : '✅ Campanha reativada.');
+  const aceito = window._s052Salvar(null,D,_s052Op);
+  if(!window._s052OperacaoValida(_s052Op)) return false;
   renderCampLista();
+  if(!aceito){
+    showToast('A alteração ficou pendente nesta máquina. Use o indicador de sincronização para tentar novamente.','warn');
+    return false;
+  }
+  showToast(obj.arquivada ? '📦 Campanha arquivada.' : '✅ Campanha reativada.');
 }
 
 // ── Filtro por status (ativas / arquivadas / todas) ─────────────────
@@ -46234,42 +46347,18 @@ function filtrarCampStatus(status){
 }
 // ── EDITAR / APAGAR realizado (pela loja) ───────────────────
 function editarCampReal(id){
-  initCampData();
-  const r = D.campRealizados.find(x=>x.id===id);
-  if(!r){ showToast('Realizado não encontrado','err'); return; }
-  if(!window.lojaVisivel?.(r.lojaId)){ showToast('Este realizado pertence a uma loja arquivada. Reative-a para consultar.','warn'); return; }
-  // Abrir form preenchido
-  abrirFormCampReal();
-  // Pré-selecionar a campanha
-  setTimeout(()=>{
-    const sel = document.getElementById('camp-sel-real');
-    if(sel){ sel.value = r.campId; atualizarObjetivoCamp(); }
-    const fat = document.getElementById('camp-real-fat');
-    if(fat){ fat.value = r.fat.toFixed(2).replace('.',','); }
-    const atend = document.getElementById('camp-real-atend');
-    if(atend){ atend.value = r.atend||''; }
-    const per = document.getElementById('camp-real-per');
-    if(per){ per.value = r.per||''; }
-    const obs = document.getElementById('camp-real-obs');
-    if(obs){ obs.value = r.obs||''; }
-    // [FIX 20/07] restaurar a DATA do lançamento — sem isso, salvar com a data
-    // de hoje criava um registro duplicado em vez de atualizar o original
-    const dataEl = document.getElementById('camp-real-data');
-    if(dataEl){ dataEl.value = r.data||hoje(); }
-    calcTMCampReal();
-    // [FIX 20/07] flag correta: salvarCampReal lê _editandoLancCampId
-    // (antes gravava em _editandoCampRealId, que ninguém lia → duplicação ao editar)
-    window._editandoLancCampId = id;
-  },120);
+  return editarLancCamp(id);
 }
 
 
 function abrirFormCampRealPara(campId){
+  if(D.campObjetivos?.some(o=>o.id===campId&&o.arquivada)){
+    showToast('A campanha está arquivada. Selecione uma campanha ativa.','warn');
+    return;
+  }
   abrirFormCampReal();
-  setTimeout(()=>{
-    const sel = document.getElementById('camp-sel-real');
-    if(sel){ sel.value = campId; atualizarObjetivoCamp(); }
-  },120);
+  const sel = document.getElementById('camp-sel-real');
+  if(sel){ sel.value = campId; atualizarObjetivoCamp(); }
 }
 
 function excluirCampReal(id){
