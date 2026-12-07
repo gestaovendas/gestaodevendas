@@ -10616,7 +10616,7 @@ service cloud.firestore {
 // Por isso o que vale é a lista de CAPACIDADES: cada proteção registra a si
 // mesma. Rode avatimVerificar() no console e veja o que está de fato ativo
 // naquele navegador, sem depender de eu manter uma data em dia.
-window.AVATIM_BUILD = '2026-12-05b';
+window.AVATIM_BUILD = '2026-12-07a';
 /**
  * [R135] Corpo de uma função SEM os comentários.
  *
@@ -52463,12 +52463,13 @@ function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
     let manual;
     if(atual||!crm||crm.parcial) manual=_lancEntre(lid,data,data,opcoes);
     if(crm&&(!manual||!Object.values(manual.disponivel).some(Boolean))){
-      dias.push({data,fonte:'crm',...crm,tm:!crm.parcial,pa:!crm.parcial});
+      dias.push({data,fonte:'crm',...crm,crmLegado:!!legado,tm:!crm.parcial,pa:!crm.parcial});
     }else if(manual&&Object.values(manual.disponivel).some(Boolean)){
       const valores=Object.fromEntries(Object.keys(manual.disponivel)
         .filter(k=>manual.disponivel[k]).map(k=>[k,manual[k]]));
-      if(legado&&crm&&!manual.disponivel.fat){
-        dias.push({data,fonte:'misto',...valores,...crm,tm:false,pa:false,
+      if(crm?.parcial&&!manual.disponivel.fat&&Number.isFinite(crm.fat)){
+        const pa=_acompMesmaCoorte(manual.coortes.itens,manual.coortes.atend);
+        dias.push({data,fonte:'misto',...valores,fat:crm.fat,parcial:true,crmLegado:!!legado,tm:false,pa,
           coortes:{...manual.coortes,fat:['s:'+lid+'|'+data]},atribuicaoPendente:manual.atribuicaoPendente});
         continue;
       }
@@ -52484,11 +52485,16 @@ function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
   const apurado=_n018HistApurarDias(dias,a,b);
   const {cobertura,fonte}=apurado;
   if(dias.some(d=>d.tm===false)) cobertura.pares.tm=false;
-  if(dias.some(d=>d.pa===false)) cobertura.pares.pa=false;
-  const fontes=Object.fromEntries(Object.keys(cobertura.metricas).map(k=>[k,
-    cobertura.metricas[k]==='indisponivel'?'indisponivel':fonte==='lancamento'?'lancamento-diario':fonte]));
+  const diasPA=dias.filter(d=>Number.isFinite(d.itens)||Number.isFinite(d.atend));
+  cobertura.pares.pa=diasPA.length>0&&diasPA.every(d=>d.pa&&Number.isFinite(d.itens)&&Number.isFinite(d.atend));
+  const fontes=Object.fromEntries(Object.keys(cobertura.metricas).map(k=>{
+    const fontesCampo=new Set(dias.filter(d=>Number.isFinite(d[k])).map(d=>
+      d.fonte==='crm'||(d.fonte==='misto'&&k==='fat')?'crm':'lancamento-diario'));
+    return [k,fontesCampo.size>1?'misto':fontesCampo.values().next().value||'indisponivel'];
+  }));
   Object.assign(cobertura.segmentos[0],{mes,dataIni:a,dataFim:fim,fonte,
-    estado:cobertura.estado,metricas:cobertura.metricas,pares:cobertura.pares,fontes});
+    estado:cobertura.estado,metricas:cobertura.metricas,pares:cobertura.pares,fontes,
+    crmLegado:dias.some(d=>d.crmLegado)});
   return {...apurado,diasN018:dias};
 }
 
@@ -55481,7 +55487,8 @@ window._periodoConsolidado = function(lid, dataIni, dataFim, opcoes={}){
       const de  = dataIni > ini ? dataIni : ini;
       const ate = dataFim < fim ? dataFim : fim;
       const crm=opcoes.crmDias ? _relCrmDias(lid,m,de,ate,opcoes.crmDias) : null;
-      const p = crm || _lancEntre(lid, de, ate, {...opcoes,complementarLojaPorDia:mesAtualComparado});
+      const complementarLojaPorDia=opcoes.complementarLojaPorDia||opcoes.comparativoRelatorio===true;
+      const p = crm || _lancEntre(lid,de,ate,{...opcoes,complementarLojaPorDia});
       out.fat += p.fat; out.atend += p.atend; out.itens += p.itens;
       out.parciais++;
       const campos=['fat','atend','itens'];
@@ -57734,21 +57741,20 @@ function _relSegmentoMesFechado(lid,mes,dataIni,dataFim,opcoes){
     estados.some(v=>v!=='indisponivel')?'subtotal':'indisponivel';
   return {valores,segmento:{mes,dataIni,dataFim,fonte:crm?'crm':null,estado,metricas,fontes,pares}};
 }
-function _relSomarIntervaloLoja(lid, aba, p){
+function _relSomarIntervaloLoja(lid, _aba, p){
   const info = _relInfoIntervalo(p);
   if(info.erro||!_relLojasVisiveis().some(l=>l.id===lid)) return null;
   const dataAtual=hoje(), mesAtual=dataAtual.slice(0,7);
   const opcoes={
     historicoLojaExato:true,preservarZeroExplicito:true,contagensInformadas:true,
     crmDias:window._s012Capturar?.(),comparativoRelatorio:true,combinarDatasImportadas:true,
-    indicadoresMensais:aba==='mensal'
+    indicadoresMensais:true
   };
   if(info.modo==='dias'){
     const futuro=info.fim>dataAtual;
     const passado=info.fim.slice(0,7)<mesAtual;
-    const salvo=passado&&(aba==='mensal'
-      ? (D.historicoLojas?.[lid]||[]).find(p=>p?.dataIni===info.inicio&&p?.dataFim===info.fim)
-      : _acompSnapshotIntervaloExato(lid,info.inicio,info.fim));
+    const salvo=passado&&(D.historicoLojas?.[lid]||[])
+      .find(p=>p?.dataIni===info.inicio&&p?.dataFim===info.fim);
     const campos={fat:'realizado',atend:'nvendas',itens:'qtditens'};
     const confirmados=Object.keys(campos).filter(k=>_acompNumeroValido(salvo,campos[k]));
     const resultado=confirmados.length===3
@@ -57774,17 +57780,6 @@ function _relSomarIntervaloLoja(lid, aba, p){
     const {fat,atend,itens,cobertura}=resultado;
     return _relIndicadoresIntervalo(fat,atend,itens,cobertura,info,futuro);
   }
-  if(aba!=='mensal'){
-    const atual=info.meses.includes(mesAtual)
-      ? _lancEntre(lid,mesAtual+'-01',dataAtual,{...opcoes,complementarLojaPorDia:true}) : null;
-    const temLancamento=Object.values(atual?.disponivel||{}).some(Boolean);
-    return {
-      real:info.meses.reduce((soma,mes)=>soma+(mes===mesAtual?atual.fat:Number(_relReal(lid,mes).valor)||0),0),
-      indisponiveis:{real:!!atual&&info.meses.length===1&&!atual.disponivel.fat},
-      origemLancamentoAtual:temLancamento,mesAtualSemLancamento:!!atual&&!temLancamento
-    };
-  }
-
   let fat=0, atend=0, itens=0;
   const segmentos=[];
   const ate=info.fim<mesAtual?info.fim:mesAtual;
@@ -57833,10 +57828,11 @@ function _relOrigensIntervalo(linha,campo=null){
   const fontes=new Set(linha.cobertura.segmentos.flatMap(s=>campo?[s.fontes[campo]]:Object.values(s.fontes))
     .map(fonte=>nomes[fonte]).filter(Boolean));
   const origem=fontes.size?'Fonte: '+[...fontes].join(', '):'';
-  const nota=[origem,atual,linha.futuro?'Inclui datas futuras':''].filter(Boolean).join(' · ');
+  const legado=(!campo||campo==='fat')&&linha.cobertura.segmentos.some(s=>s.crmLegado&&s.fontes.fat)
+    ? 'CRM antigo sem cobertura diária completa' : '';
+  const nota=[origem,legado,atual,linha.futuro?'Inclui datas futuras':''].filter(Boolean).join(' · ');
   return nota?'<small style="display:block">'+nota+'</small>':'';
 }
-function _relExibirReal(valor){ return valor === 0 ? '--' : fmt(valor); }
 function _relExibirMetrica(linha,campo,formatar,antigo){
   if(linha.indisponiveis?.[campo]) return 'Indisponível';
   const estado=linha.estados?.[campo];
@@ -58962,12 +58958,16 @@ function _relAnual(){
       if(!v) return '<td class="num">Intervalo inválido</td>';
       const base = r.periodos[referencia];
       const cobertura=v.cobertura?' title="'+_acompRotuloCobertura(v.cobertura)+'"':'';
-      return '<td class="num"'+cobertura+'><strong>'+_relExibirMetrica(v,'real',fmt,_relExibirReal(v.real))+'</strong><br>'
-        + _relExibirDelta(v.real,base?.real,i,referencia,refLabel,_relTipoDelta(v,base,'real'))+_relOrigensIntervalo(v,'fat')+'</td>';
+      const delta=campo=>_relExibirDelta(v[campo],base?.[campo],i,referencia,refLabel,_relTipoDelta(v,base,campo,true));
+      return '<td class="num"'+cobertura+'><div data-rel-metric="real"><strong>'
+        +_relExibirMetrica(v,'real',fmt,'—')+'</strong> '+delta('real')+'</div>'
+        +'<div data-rel-metric="tm">Ticket médio (TM): <strong>'
+        +_relExibirMetrica(v,'tm',fmt,'—')+'</strong> '+delta('tm')+'</div>'
+        +_relOrigensIntervalo(v,'fat')+'</td>';
     }).join('')+'</tr>').join('');
 
   return '<div class="sc"><div class="st">📈 Comparativo Anual por intervalo</div>'
-    + '<div style="font-size:11px;color:var(--muted);margin-top:6px">Faturamento total de cada intervalo. As variações são contra '+refLabel+'.</div>'
+    + '<div style="font-size:11px;color:var(--muted);margin-top:6px">Faturamento e ticket médio de cada intervalo. As variações são contra '+refLabel+'.</div>'
     + '<div style="overflow-x:auto;margin-top:12px"><table class="rel-tabela"><thead><tr><th>LOJA</th>'+cabecalho+'</tr></thead><tbody>'+corpo+'</tbody></table></div></div>'
     + _relPainelDiaADia(lojas,periodos)
     + _relAnoPainel('anual')
