@@ -10624,7 +10624,7 @@ service cloud.firestore {
 // Por isso o que vale é a lista de CAPACIDADES: cada proteção registra a si
 // mesma. Rode avatimVerificar() no console e veja o que está de fato ativo
 // naquele navegador, sem depender de eu manter uma data em dia.
-window.AVATIM_BUILD = '2026-12-07b';
+window.AVATIM_BUILD = '2026-12-07c';
 /**
  * [R135] Corpo de uma função SEM os comentários.
  *
@@ -52533,7 +52533,7 @@ function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
     if(datas&&fim===b){
       const dias=(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000+1;
       for(const [k,valores] of Object.entries(datas)){
-        if(valores.length===dias){
+        if(valores.length===dias&&(k!=='itens'||!cobertura.segmentos[0].itensIncompletos)){
           cobertura.metricas[k]='completo';
           cobertura.segmentos[0].metricas[k]='completo';
         }
@@ -52559,12 +52559,13 @@ function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
       if(crm?.parcial&&!manual.disponivel.fat&&Number.isFinite(crm.fat)){
         const pa=_acompMesmaCoorte(manual.coortes.itens,manual.coortes.atend);
         dias.push({data,fonte:'misto',...valores,fat:crm.fat,parcial:true,crmLegado:!!legado,tm:false,pa,
-          coortes:{...manual.coortes,fat:['s:'+lid+'|'+data]},atribuicaoPendente:manual.atribuicaoPendente});
+          coortes:{...manual.coortes,fat:['s:'+lid+'|'+data]},atribuicaoPendente:manual.atribuicaoPendente,
+          itensIncompletos:manual.itensIncompletos});
         continue;
       }
       const tm=_acompMesmaCoorte(manual.coortes.fat,manual.coortes.atend);
       const pa=_acompMesmaCoorte(manual.coortes.itens,manual.coortes.atend);
-      dias.push({data,fonte:'lancamento',...valores,tm,pa,
+      dias.push({data,fonte:'lancamento',...valores,tm,pa,itensIncompletos:manual.itensIncompletos,
         coortes:manual.coortes,atribuicaoPendente:manual.atribuicaoPendente});
     }
   }
@@ -52573,9 +52574,14 @@ function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
     return {...resumo,diasN018:dias};
   const apurado=_n018HistApurarDias(dias,a,b);
   const {cobertura,fonte}=apurado;
+  const itensIncompletos=dias.some(d=>d.itensIncompletos);
+  if(itensIncompletos&&cobertura.metricas.itens==='completo'){
+    cobertura.metricas.itens='subtotal';
+    cobertura.estado='subtotal';
+  }
   if(dias.some(d=>d.tm===false)) cobertura.pares.tm=false;
   const diasPA=dias.filter(d=>Number.isFinite(d.itens)||Number.isFinite(d.atend));
-  cobertura.pares.pa=diasPA.length>0&&diasPA.every(d=>d.pa&&Number.isFinite(d.itens)&&Number.isFinite(d.atend));
+  cobertura.pares.pa=!itensIncompletos&&diasPA.length>0&&diasPA.every(d=>d.pa&&Number.isFinite(d.itens)&&Number.isFinite(d.atend));
   const fontes=Object.fromEntries(Object.keys(cobertura.metricas).map(k=>{
     const fontesCampo=new Set(dias.filter(d=>Number.isFinite(d[k])).map(d=>
       d.fonte==='crm'||(d.fonte==='misto'&&k==='fat')?'crm':'lancamento-diario'));
@@ -52583,7 +52589,7 @@ function _n018HistLojaMes(lid,mes,a,b,opcoesExtras={}){
   }));
   Object.assign(cobertura.segmentos[0],{mes,dataIni:a,dataFim:fim,fonte,
     estado:cobertura.estado,metricas:cobertura.metricas,pares:cobertura.pares,fontes,
-    crmLegado:dias.some(d=>d.crmLegado)});
+    crmLegado:dias.some(d=>d.crmLegado),itensIncompletos});
   return {...apurado,diasN018:dias};
 }
 
@@ -55227,6 +55233,10 @@ function _lancEntre(lid, dataIni, dataFim, opcoes={}){
   const out = {fat:0, atend:0, itens:0, disponivel:{fat:false, atend:false, itens:false}};
   let contagemInformada=false;
   const preservarZeroExplicito=opcoes?.preservarZeroExplicito===true;
+  // Os formulários de venda também gravam 0 quando a quantidade de peças fica em branco.
+  const pecasComprovadas=(vd,campoFat)=>_acompNumeroValido(vd,'itens')&&
+    !(opcoes.pecasVendaConfirmadas&&Number(vd.itens)===0&&Number(vd[campoFat])>0);
+  const diasSemPecas=opcoes.pecasVendaConfirmadas?new Set():null;
   const coortes={fat:new Set(),atend:new Set(),itens:new Set()};
   const diasVend=preservarZeroExplicito&&opcoes.complementarLojaPorDia
     ? {fat:new Set(),atend:new Set(),itens:new Set()} : null;
@@ -55237,7 +55247,8 @@ function _lancEntre(lid, dataIni, dataFim, opcoes={}){
     Object.entries(leitura.vendas||{}).forEach(([d, vd]) => {
       if(d < dataIni || d > dataFim) return;
       const temFat=_acompNumeroValido(vd,'val');
-      const temItens=_acompNumeroValido(vd,'itens');
+      const temItens=pecasComprovadas(vd,'val');
+      if(!temItens&&Number(vd.val)>0) diasSemPecas?.add(d);
       const temTrans=_acompNumeroValido(vd,'trans');
       const temClientes=_acompNumeroValido(vd,'cli');
       contagemInformada ||= temTrans||temClientes;
@@ -55297,7 +55308,9 @@ function _lancEntre(lid, dataIni, dataFim, opcoes={}){
       const temFat=!diasVend?.fat.has(d)&&_acompNumeroValido(vd,'fat');
       const campoAtend=diasVend&&!_acompNumeroValido(vd,'trans')?'cli':'trans';
       const temAtend=!diasVend?.atend.has(d)&&_acompNumeroValido(vd,campoAtend);
-      const temItens=!diasVend?.itens.has(d)&&_acompNumeroValido(vd,'itens');
+      const temItens=!diasVend?.itens.has(d)&&pecasComprovadas(vd,'fat');
+      if(temItens&&falta.itens) diasSemPecas?.delete(d);
+      else if(temFat&&Number(vd.fat)>0) diasSemPecas?.add(d);
       if(temFat) out.disponivel.fat = true;
       if(temAtend) out.disponivel.atend = true;
       if(temItens) out.disponivel.itens = true;
@@ -55318,6 +55331,7 @@ function _lancEntre(lid, dataIni, dataFim, opcoes={}){
   if(preservarZeroExplicito){
     out.coortes=Object.fromEntries(Object.entries(coortes).map(([campo,chaves])=>[campo,[...chaves].sort()]));
   }
+  if(diasSemPecas?.size) out.itensIncompletos=true;
   return out;
 }
 
@@ -55494,7 +55508,9 @@ window._periodoConsolidado = function(lid, dataIni, dataFim, opcoes={}){
     const mesAtualComparado=opcoes.comparativoRelatorio&&m===hoje().slice(0,7);
     if(opcoes.combinarDatasImportadas&&(mesAtualComparado||dataIni>ini||dataFim<fim)){
       const de=dataIni>ini?dataIni:ini, ate=dataFim<fim?dataFim:fim;
-      const combinado=_n018HistLojaMes(lid,m,de,ate,{apenasComPlanilha:true});
+      const combinado=_n018HistLojaMes(lid,m,de,ate,{
+        apenasComPlanilha:true,pecasVendaConfirmadas:opcoes.pecasVendaConfirmadas
+      });
       if(combinado?.diasN018?.some(d=>d.fonte==='crm'||d.fonte==='misto')){
         out.fat+=combinado.fat;
         out.atend+=combinado.atend;
@@ -55586,10 +55602,11 @@ window._periodoConsolidado = function(lid, dataIni, dataFim, opcoes={}){
       const fontes=Object.fromEntries(campos.map(k=>[k,metricas[k]!=='indisponivel'?fonte:'indisponivel']));
       const pares={
         tm:_acompParCoerente(metricas,fontes,'fat','atend',p.coortes),
-        pa:_acompParCoerente(metricas,fontes,'itens','atend',p.coortes)
+        pa:!p.itensIncompletos&&_acompParCoerente(metricas,fontes,'itens','atend',p.coortes)
       };
       const estado=crm?.estado||(Object.values(metricas).some(x=>x!=='indisponivel')?'subtotal':'indisponivel');
       const segmento={mes:m,dataIni:de,dataFim:ate,fonte,estado,metricas,fontes,pares};
+      if(p.itensIncompletos) segmento.itensIncompletos=true;
       if(opcoes.comparativoRelatorio){
         segmento.dias=Object.fromEntries(campos.map(k=>[k,
           crm?.dias||[...new Set((p.coortes?.[k]||[]).map(chave=>chave.slice(-10)))]]));
@@ -57687,9 +57704,9 @@ function _relEscopoDetalhe(aba){
   if(!ctx||!window._s012ContextoValido(ctx)) return null;
   const {periodos}=_relEstadoIntervalos(aba);
   const lojas=_relLojasVisiveis();
-  return {ctx,lojas,periodos,chave:JSON.stringify([aba,ctx.owner,ctx.geracao,lojas.map(l=>l.id),periodos,hoje(),window._crmVersao])};
+  return {aba,ctx,lojas,periodos,chave:JSON.stringify([aba,ctx.owner,ctx.geracao,lojas.map(l=>l.id),periodos,hoje(),window._crmVersao])};
 }
-function _relParesDetalhe({ctx,lojas,periodos},incluirAusentes=false){
+function _relParesDetalhe({aba,ctx,lojas,periodos},incluirAusentes=false){
   const alvo=new Map();
   const atual=hoje().slice(0,7);
   const intervalos=periodos.map(p=>_relInfoIntervalo(p));
@@ -57706,7 +57723,7 @@ function _relParesDetalhe({ctx,lojas,periodos},incluirAusentes=false){
       const ano=mes.slice(0,4), inicio=info.inicio>mes+'-01'?info.inicio:mes+'-01';
       for(const {id:lid} of lojas){
         const chave=lid+'|'+ano;
-        if(alvo.has(chave)||(info.fim.slice(0,7)<atual&&_acompSnapshotIntervaloExato(lid,info.inicio,info.fim))) continue;
+        if(alvo.has(chave)||(aba!=='mensal'&&info.fim.slice(0,7)<atual&&_acompSnapshotIntervaloExato(lid,info.inicio,info.fim))) continue;
         const cubo=D.crm?.[lid]?.[ano];
         const par={lid,ano,cubo};
         if(cubo?.meses?.includes(mes)&&(!cubo.periodo?.fim||cubo.periodo.fim>=inicio
@@ -57718,6 +57735,12 @@ function _relParesDetalhe({ctx,lojas,periodos},incluirAusentes=false){
     }
   }
   return [...alvo.values()];
+}
+function _relMensalDetalheEmConsulta(){
+  const escopo=_relEscopoDetalhe('mensal');
+  if(!escopo) return false;
+  const leitura=_relLeituraDetalhe?.chave===escopo.chave?_relLeituraDetalhe:null;
+  return leitura?leitura.carregando:_relParesDetalhe(escopo).length>0;
 }
 function _relControleDetalheCrm(aba){
   const escopo=_relEscopoDetalhe(aba);
@@ -57825,19 +57848,22 @@ function _relSegmentoMesFechado(lid,mes,dataIni,dataFim,opcoes){
     tm:_acompParCoerente(metricas,fontes,'fat','atend',diario?.coortes,registros),
     pa:_acompParCoerente(metricas,fontes,'itens','atend',diario?.coortes,registros)
   };
+  const itensIncompletos=diario?.itensIncompletos===true&&fontes.itens!=='historico-mensal'
+    &&fontes.itens!=='historico-periodo';
+  if(itensIncompletos) pares.pa=false;
   const estados=Object.values(metricas);
   const estado=estados.every(v=>v==='completo')?'completo':
     estados.some(v=>v!=='indisponivel')?'subtotal':'indisponivel';
-  return {valores,segmento:{mes,dataIni,dataFim,fonte:crm?'crm':null,estado,metricas,fontes,pares}};
+  return {valores,segmento:{mes,dataIni,dataFim,fonte:crm?'crm':null,estado,metricas,fontes,pares,itensIncompletos}};
 }
-function _relSomarIntervaloLoja(lid, _aba, p){
+function _relSomarIntervaloLoja(lid, aba, p){
   const info = _relInfoIntervalo(p);
   if(info.erro||!_relLojasVisiveis().some(l=>l.id===lid)) return null;
   const dataAtual=hoje(), mesAtual=dataAtual.slice(0,7);
   const opcoes={
     historicoLojaExato:true,preservarZeroExplicito:true,contagensInformadas:true,
     crmDias:window._s012Capturar?.(),comparativoRelatorio:true,combinarDatasImportadas:true,
-    indicadoresMensais:true
+    indicadoresMensais:true,pecasVendaConfirmadas:aba==='mensal'
   };
   if(info.modo==='dias'){
     const futuro=info.fim>dataAtual;
@@ -57845,10 +57871,18 @@ function _relSomarIntervaloLoja(lid, _aba, p){
     const salvo=passado&&(D.historicoLojas?.[lid]||[])
       .find(p=>p?.dataIni===info.inicio&&p?.dataFim===info.fim);
     const campos={fat:'realizado',atend:'nvendas',itens:'qtditens'};
-    const confirmados=Object.keys(campos).filter(k=>_acompNumeroValido(salvo,campos[k]));
+    const consolidado=aba==='mensal'&&salvo ? window._periodoConsolidado(lid,info.inicio,info.fim,opcoes) : null;
+    const crmExato=consolidado?.cobertura.estado==='completo'&&consolidado.cobertura.segmentos.every(s=>
+      Object.keys(campos).every(k=>s.fontes[k]==='crm'));
+    const confirmados=crmExato?[]:Object.keys(campos).filter(k=>_acompNumeroValido(salvo,campos[k]));
     const resultado=confirmados.length===3
       ? {cobertura:{metricas:{},pares:{tm:true,pa:true},segmentos:[]}}
-      : window._periodoConsolidado(lid,info.inicio,info.fim,opcoes);
+      : consolidado||window._periodoConsolidado(lid,info.inicio,info.fim,opcoes);
+    const segmentosConferidos=(consolidado||resultado).cobertura.segmentos;
+    const semDetalheCrm=aba==='mensal'&&segmentosConferidos.some(s=>
+      s.mes<mesAtual&&!window._mesInteiroNoPeriodo(s.mes,info.inicio,info.fim)
+      &&Object.keys(campos).some(k=>s.metricas[k]!=='completo'||s.fontes[k]!=='crm')
+      &&window.crmDoMesPreferido(lid,s.mes));
     if(confirmados.length){
       const {cobertura}=resultado;
       const fonte='historico-periodo', metricas={}, fontes={};
@@ -57856,7 +57890,11 @@ function _relSomarIntervaloLoja(lid, _aba, p){
         resultado[k]=Number(salvo[campos[k]]);
         cobertura.metricas[k]=metricas[k]='completo';
         fontes[k]=fonte;
-        cobertura.segmentos.forEach(s=>{delete s.metricas[k]; delete s.fontes[k]; if(s.dias) delete s.dias[k];});
+        cobertura.segmentos.forEach(s=>{
+          delete s.metricas[k]; delete s.fontes[k];
+          if(s.dias) delete s.dias[k];
+          if(k==='itens') delete s.itensIncompletos;
+        });
       }
       cobertura.segmentos=cobertura.segmentos.filter(s=>Object.keys(s.metricas).some(k=>s.metricas[k]!=='indisponivel'));
       cobertura.segmentos.push({dataIni:info.inicio,dataFim:info.fim,estado:'completo',metricas,fontes});
@@ -57867,7 +57905,7 @@ function _relSomarIntervaloLoja(lid, _aba, p){
       cobertura.estado=confirmados.length===3?'exato':'subtotal';
     }
     const {fat,atend,itens,cobertura}=resultado;
-    return _relIndicadoresIntervalo(fat,atend,itens,cobertura,info,futuro);
+    return {..._relIndicadoresIntervalo(fat,atend,itens,cobertura,info,futuro),semDetalheCrm};
   }
   let fat=0, atend=0, itens=0;
   const segmentos=[];
@@ -57919,7 +57957,9 @@ function _relOrigensIntervalo(linha,campo=null){
   const origem=fontes.size?'Fonte: '+[...fontes].join(', '):'';
   const legado=(!campo||campo==='fat')&&linha.cobertura.segmentos.some(s=>s.crmLegado&&s.fontes.fat)
     ? 'CRM antigo sem cobertura diária completa' : '';
-  const nota=[origem,legado,atual,linha.futuro?'Inclui datas futuras':''].filter(Boolean).join(' · ');
+  const detalhe=linha.semDetalheCrm?'CRM mensal disponível; detalhe diário não confirmado para este recorte':'';
+  const pecas=linha.cobertura.segmentos.some(s=>s.itensIncompletos)?'Há vendas sem quantidade de peças confirmada':'';
+  const nota=[origem,legado,detalhe,pecas,atual,linha.futuro?'Inclui datas futuras':''].filter(Boolean).join(' · ');
   return nota?'<small style="display:block">'+nota+'</small>':'';
 }
 function _relExibirMetrica(linha,campo,formatar,antigo){
@@ -57946,6 +57986,8 @@ function _relTipoDelta(linha,base,campo,mensal=false){
   if(!linha.estados&&!base.estados) return linha.origemLancamentoAtual||base.origemLancamentoAtual?'parcial':'completo';
   if(!linha.estados||!base.estados||!linha.info||!base.info
       ||linha.futuro||base.futuro||linha.info.modo!==base.info.modo) return null;
+  if((campo==='itens'||campo==='pa')&&[linha,base].some(r=>
+    r.cobertura.segmentos.some(s=>s.itensIncompletos))) return null;
   const a=linha.estados[campo], b=base.estados[campo];
   if(a==='indisponivel'||b==='indisponivel') return null;
   if(linha.info.modo!=='dias'){
@@ -57958,11 +58000,16 @@ function _relTipoDelta(linha,base,campo,mensal=false){
   const dias=_relPadraoDias(linha,campo);
   return dias&&dias===_relPadraoDias(base,campo)?'observado':null;
 }
-function _relExibirDelta(valor, base, indice, referencia, referenciaLabel, tipo){
+function _relDeltaAbsoluto(valor,base,formatar){
+  const diferenca=valor-base;
+  return (diferenca>0?'+':diferenca<0?'−':'')+formatar(Math.abs(diferenca));
+}
+function _relExibirDelta(valor, base, indice, referencia, referenciaLabel, tipo, formatar){
   if(indice === referencia) return '<small style="color:var(--muted)">referência</small>';
   const d = tipo ? _relDelta(valor,base) : {cls:'rel-delta-flat',txt:'—'};
-  const label=d.txt==='—'?'Δ ':tipo==='observado'?'Δ observado ':tipo==='parcial'?'Δ parcial ':'Δ ';
-  return '<small class="'+d.cls+'">'+label+d.txt+'</small>'
+  const absoluto=tipo&&formatar?_relDeltaAbsoluto(valor,base,formatar):'';
+  const label=d.txt==='—'&&!absoluto?'Δ ':tipo==='observado'?'Δ observado ':tipo==='parcial'?'Δ parcial ':'Δ ';
+  return '<small class="'+d.cls+'">'+label+(absoluto?absoluto+' · ':'')+d.txt+'</small>'
     + '<small style="display:block;white-space:normal;max-width:180px" title="Variação contra '+referenciaLabel+'">vs '+referenciaLabel+'</small>';
 }
 
@@ -58451,6 +58498,7 @@ function _relDadosComparativoMensal(){
       {campo:'real',rotulo:'Faturamento',formatar:fmt},
       {campo:'atend',rotulo:'Tickets',formatar:contagem},
       {campo:'tm',rotulo:'Ticket médio (TM)',formatar:fmt},
+      {campo:'pa',rotulo:'P.A.',formatar:fmtPA},
       {campo:'itens',rotulo:'Itens vendidos',formatar:contagem}
     ]
   };
@@ -58459,18 +58507,17 @@ function _relMensal(){
   const {lojas,periodos,referencia,indicadores}=_relDadosComparativoMensal();
   const refLabel=_relInfoIntervalo(periodos[referencia]).erro
     ? 'referência inválida' : _relTextoIntervalo(periodos[referencia],referencia);
-  const resumo=[...indicadores.slice(0,3),{campo:'pa',rotulo:'P.A.',formatar:fmtPA},indicadores[3]];
   const cabecalho = periodos.map((p,i)=>'<th class="num">'+_relTextoIntervalo(p,i)+'</th>').join('');
   const corpo = lojas.map(r=>'<tr><td><strong>'+_n001EscHtml(r.nome)+'</strong></td>'
     + r.periodos.map((v,i)=>{
       if(!v) return '<td class="num">Intervalo inválido</td>';
       const base = r.periodos[referencia];
-      const delta = campo => _relExibirDelta(v[campo],base?.[campo],i,referencia,refLabel,
-        _relTipoDelta(v,base,campo,true));
+      const delta = (campo,formatar) => _relExibirDelta(v[campo],base?.[campo],i,referencia,refLabel,
+        _relTipoDelta(v,base,campo,true),formatar);
       const cobertura=v.cobertura?' title="'+_acompRotuloCobertura(v.cobertura)+'"':'';
       return '<td class="num"'+cobertura+' style="min-width:190px;text-align:left">'
-        + resumo.map(({campo,rotulo,formatar})=>'<div data-rel-metric="'+campo+'">'+rotulo+': <strong>'
-          +_relExibirMetrica(v,campo,formatar,'—')+'</strong> '+delta(campo)+'</div>').join('')
+        + indicadores.map(({campo,rotulo,formatar})=>'<div data-rel-metric="'+campo+'">'+rotulo+': <strong>'
+          +_relExibirMetrica(v,campo,formatar,'—')+'</strong> '+delta(campo,formatar)+'</div>').join('')
         + _relOrigensIntervalo(v)+'</td>';
     }).join('')+'</tr>').join('');
   return '<div class="sc">'
@@ -60225,6 +60272,10 @@ function exportarRelatorioPDF(){
 
   const aba = window._relAbaAtual || 'executivo';
   if(aba === 'mensal'){
+    if(_relMensalDetalheEmConsulta()){
+      showToast('Aguarde a consulta ao detalhe do CRM antes de exportar.','warn');
+      return;
+    }
     _relAbrirImpressao(_relHtmlPdfComparativoMensal());
     return;
   }
@@ -60414,13 +60465,13 @@ function _relHtmlPdfComparativoMensal(){
     const linhas = indicadores.map(({campo,rotulo,formatar})=>{
       const tipo = alvo && base ? _relTipoDelta(alvo,base,campo,true) : null;
       const delta = tipo ? _relDelta(alvo[campo],base[campo]) : null;
-      const calculado = delta && delta.txt!=='—';
-      const direcao = !calculado ? 'semVariacao' : delta.pct>0 ? 'altas' : delta.pct<0 ? 'quedas' : 'estaveis';
-      const qualificacao = calculado && (tipo==='observado' ? 'observada' : tipo==='parcial' ? 'parcial' : '');
+      const absoluto = tipo ? _relDeltaAbsoluto(alvo[campo],base[campo],formatar) : '';
+      const direcao = !tipo ? 'semVariacao' : alvo[campo]>base[campo] ? 'altas' : alvo[campo]<base[campo] ? 'quedas' : 'estaveis';
+      const qualificacao = tipo==='observado' ? 'observada' : tipo==='parcial' ? 'parcial' : '';
       variacoes[campo] = esc(delta?.txt || '—')+(qualificacao ? ' '+qualificacao : '');
       return `<tr data-rel-metric="${esc(campo)}">
         <td class="periodo" data-rel-side="reference"><span class="indicador">${esc(rotulo)}</span><strong>${valor(base,campo,formatar)}</strong></td>
-        <td class="variacao ${direcao}"><span class="sr-only">${esc(rotulo)}: </span><strong>${esc(delta?.txt || '—')}</strong>${qualificacao ? `<small>${qualificacao}</small>` : ''}</td>
+        <td class="variacao ${direcao}"><span class="sr-only">${esc(rotulo)}: </span><strong>${esc(delta?.txt || '—')}</strong>${absoluto ? `<small>${esc(absoluto)}${qualificacao ? ' · '+qualificacao : ''}</small>` : ''}</td>
         <td class="periodo" data-rel-side="target"><span class="indicador">${esc(rotulo)}</span><strong>${valor(alvo,campo,formatar)}</strong></td>
       </tr>`;
     }).join('');
@@ -60431,7 +60482,7 @@ function _relHtmlPdfComparativoMensal(){
         <colgroup><col><col class="col-variacao"><col></colgroup>
         <thead><tr>
           <th scope="col" class="periodo"><span class="papel">Período de referência</span><strong>${rotulos[referencia]}</strong></th>
-          <th scope="col" class="variacao"><span class="papel">Variação</span><small>Alvo vs. referência</small></th>
+          <th scope="col" class="variacao"><span class="papel">Variação</span><small>Percentual e absoluta</small></th>
           <th scope="col" class="periodo"><span class="papel">Período comparado</span><strong>${rotulos[i]}</strong></th>
         </tr></thead>
         <tbody>${linhas}
@@ -60466,7 +60517,7 @@ function _relHtmlPdfComparativoMensal(){
   h2 { margin:21px 0 13px; font-size:19px; overflow-wrap:anywhere; }
   table { width:100%; table-layout:fixed; border-spacing:0; text-align:left; }
   .col-variacao { width:21%; }
-  .periodo { background:#f7f1e5; padding:10px 18px; border-inline:1px solid #e5dac6; }
+  .periodo { background:#f7f1e5; padding:8px 18px; border-inline:1px solid #e5dac6; }
   thead .periodo { background:#f0e6d3; border-top:1px solid #e5dac6; border-radius:8px 8px 0 0; padding-block:13px; }
   .papel,.indicador { display:block; margin-bottom:4px; }
   td strong { font-size:19px; }
